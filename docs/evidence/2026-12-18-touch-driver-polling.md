@@ -62,3 +62,35 @@ the screen during this automated run**, so `touch 0` / `0 finger positions`
 is expected: this proves initialization and polling, not a physical tap or
 swipe reaching SpringBoard. Physical touch input remains to be exercised
 with a person (or a fixture) touching the glass.
+
+## Full-length run with touch enabled
+
+The same kernel was then left running in the 900-second image, booted at
+18:45:14 local time and returned through the planned reset to Android at
+19:02:23. Its local raw log is `pstore-ios272-touch-long.txt`; no raw log or
+device identifier is published. The returned tail contains no early panic,
+no `Process[...] crashed` line, and ends with the requested
+`return_panic: the panic that was asked for`.
+
+The persistent volume was still being used and checked by the loader:
+
+```text
+ufs: 12157 writes into darwin, 240324608 bytes, read back the same; 0 refused
+[  928.329407]: ufs: so far: 12114 writes into darwin, 239833088 bytes, read back by the loader; 0 did not finish, 0 refused here
+```
+
+Touch polling continued across the whole run (the returned log starts late
+because it is the tail of a larger buffer):
+
+```text
+[  619.460897]: akita touch: messages in 120000 looks: idle 120001, ok 4, other status 0, identify 1, touch 0, other report 2; no marker 0; the last header a5 00 00 00; interrupt pin DAT 0x1
+[  885.427287]: akita touch: so far 0 reports in 177303 looks (0 bad), 0 finger positions, the last at 0, 0; interrupt line high; ... 0 positions repeated while the chip was silent
+[  921.287108]: akita touch: messages in 185000 looks: idle 184999, ok 4, other status 0, identify 1, touch 0, other report 4; no marker 0; the last header a5 00 00 00; interrupt pin DAT 0x1
+```
+
+The display remained slow through this run (typically 2–4 frames in about
+5 s, 0 a second) and did not repeat the brief frame burst seen in an earlier
+run. `SpringBoard` is present in the UFS per-process read counters
+(185 MB / 2376 reads at the late sample), but without physical contact there
+were still `touch 0` and `0 finger positions`. No screenshot or other proof
+of a visible Home Screen or Setup Assistant exists yet.
