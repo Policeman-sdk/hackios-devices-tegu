@@ -112,3 +112,57 @@ diagnostic run deliberately reset the phone via `return_panic`; a longer
 session to let first-boot migration finish and verify the visible Home
 Screen is still to be recorded. No claim of a finished Home Screen is made
 here.
+
+## Longer sessions (still inspecting the first-boot user interface)
+
+Subsequent runs used the same persistent volumes and a payload with
+`loader_return_after=900` (same arguments, SHA-256
+`16c7174abbabc4d678e43c55af2e2e3b2761f5fa4b1da8e211d8ef6643c8bcbc`).
+They ran for about 15 minutes and returned to Android after the requested
+diagnostic reset; the raw pstore is again local only.
+
+* **First 15-minute run.** The loader reports 1,441,823 returned log bytes
+  and a total of `37089 writes into darwin, 1117622272 bytes, read back the
+  same; 0 refused`. It was not crash-free: the returned tail records nine
+  `Process[...] crashed` lines, for `airplayd` and
+  `MessagesBlastDoorService`, each saying `Too many corpses being created`.
+  SpringBoard remains in the UFS per-process read counters. The display
+  frame counter is tiny throughout (typically 2–4 frames in about 5 s, 0 a
+  second); there is no visible-screen capture from this run.
+* **Second 15-minute run.** This boot reused the data written by the prior
+  runs. Its returned kernel-log tail has **no** `Process[...] crashed`, no
+  early panic (only the requested `return_panic` at the end), and the UFS
+  accounting reports `15013 writes into darwin, 383504384 bytes, read back
+  the same; 0 refused` (the last timed sample inside the kernel is 14,898
+  writes / 381,878,272 bytes at 923.7 s). `SpringBoard` is present in the
+  process read accounting. After a long period at 2–4 frames per 5 s, the
+  framebuffer reports a burst at 910.9 s:
+
+```text
+MiniIOMobileFramebuffer: 22 frames in 5670 ms (3 a second), ... 2 swaps came a refresh late themselves
+MiniIOMobileFramebuffer: 9 frames in 5112 ms (1 a second), ... 2 swaps came a refresh late themselves
+```
+
+  That is evidence that userland activity resumed, not a screenshot or
+  proof of which screen was visible. The second long run still ended at the
+  scheduled return; no `SpringBoard` crash appears in its returned tail.
+* **Third attempt and third completed long run.** The next launch hit the
+  same intermittent early panic again (`ulock_initialize` read a corrupted
+  `thread_max`, here 1287893504, and a 16 GiB `kmem_alloc` failed); it wrote
+  nothing. Retrying the identical image produced another complete
+  15-minute run: its returned tail again has no crashed process and no
+  early panic, with `13320 writes into darwin, 306089984 bytes, read back
+  by the loader; 0 did not finish, 0 refused here` at 924.7 s and the
+  requested `return_panic` at the end. SpringBoard stays in the process
+  read accounting, but this run did not repeat the frame burst: it mostly
+  stayed at 3 frames in about 5 s. First-boot progress is therefore not
+  monotonic between runs, and the intermittent early corruption remains a
+  separate reliability issue.
+
+The first-boot migration is therefore progressing across persistent runs,
+but at the time of writing no Home Screen, Setup Assistant or usable touch
+interface has been observed or captured. The phone is back in Android on its
+Android slot normally (Magisk remains in `init_boot_a`; `boot_a` is stock);
+starting iOS
+is a RAM-only `fastboot boot hakios-tegu-ios272-v3-long.img` (or the shorter
+v2 image), while the installed root/cryptex/data remain on `darwin`.
