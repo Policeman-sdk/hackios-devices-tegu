@@ -105,3 +105,50 @@ framebuffer remained at about two frames per five seconds. Thus the CPU hog
 is removed without the prior immediate SpringBoard abort, but this short run
 did not yet show the Home Screen. A longer run with this userland is being
 recorded separately.
+
+## The longer run: more UI activity, but SpringBoard then crash-loops
+
+The 25-minute image `hakios-tegu-ios272-nosiri-long.img` (SHA-256
+`5d9622089781f74e62529d4c29b65cbf054e347a79edb9d101f787e94c6e2e10`)
+booted at 19:51:29 local time with this rebuilt userland and returned to
+Android at 20:18:44. Its local raw pstore is
+`pstore-ios272-nosiri-long.txt`; the sanitized facts are below.
+
+* No early panic, no `SBAirplaneModeController` / `unrecognized selector`
+  error, and no `siriactionsd` / `BackgroundShortcutRunner` in the CPU
+  samples. The loader verified `29117 writes into darwin, 667627520 bytes,
+  read back the same; 0 refused`.
+* The visual activity was much greater than in the with-siriactionsd runs.
+  The framebuffer had bursts of **30 frames in 5.801 s**, **33 frames in
+  6.521 s**, **20 frames in 5.704 s**, and **44 frames in 6.450 s** (up to
+  about 6 frames/s), interspersed with low-activity periods. New 1080x2340
+  IOSurfaces continued to be made through uptime ~1533 s.
+* The surviving `ustacks=top` sample at 1244.95 s covered five minutes and
+  reported 62% busy, no single hog:
+
+```text
+launchd[1] 7.4%, kernel_task[0] 6.7%, dasd[65] 5.6%, SpringBoard[507] 3.6%,
+linkd[129] 3.2%, audiomxd[99] 2.9%, backboardd[52] 2.9%,
+PerfPowerService[72] 2.0%, runningboardd[12] 1.5%, assetsd[178] 1.2%,
+PosterBoard[475] 1.2%, iconservicesagent[502] 1.0%
+```
+
+  `PosterBoard` and `iconservicesagent` activity is evidence that the
+  lock/home UI's poster and icon services were doing work, not proof of what
+  the panel showed.
+* Nevertheless SpringBoard did not stay up. The returned tail shows it
+  restarted at PIDs 507, 512, 522, 535, 552 and 567, with `Corpse allowed
+  1 of 5` ... `5 of 5`, then `Process[552] crashed: SpringBoard. Too many
+  corpses being created.` at 1494.5 s and again for PID 567 at 1542.7 s.
+  No SpringBoard `.ips` crash report was present in the HFSX volume at
+  extraction time; the crash-reporter output only contained other daemons
+  (`MessagesBlastDoorService`, `fileindexerd`, `spotlightknowledged` and
+  `datamigrator` stackshots). The abort text is therefore not yet known.
+* Touch still had zero physical contacts (`0 reports in 303422 looks`,
+  `0 finger positions`), so this is not evidence against the touch driver.
+
+Consequently excluding `siriactionsd` releases the CPU and visibly lets
+SpringBoard render much more, but is **not a stable configuration yet**.
+The next experiment should keep `siriactionsd` present while excluding
+only its heavy Siri siblings, or identify the new SpringBoard abort from
+its unified logs, rather than treating this run as a finished UI.
