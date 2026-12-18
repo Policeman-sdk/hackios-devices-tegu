@@ -1,0 +1,3 @@
+# Keep scripts, sources and documents LF even on Windows checkouts: the kernel
+# build runs in Linux/WSL and its shell recipes do not accept a trailing CR.
+* text=auto eol=lf

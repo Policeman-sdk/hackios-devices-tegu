@@ -12,3 +12,12 @@ backups/
 # the IPSW and anything unpacked from it (Apple's files): never in git
 *.ipsw
 tools/f2fs-shrink/f2fs-shrink
+
+# iOSOnAnd tracker: credentials stay outside git. Use TRACKER_TOKEN or the CLI's saved login.
+.env
+.env.*
+cli.mjs
+TRACKER_QUEUE.md
+
+# Rust build output for the host-side port tool.
+/tools/tegutool/target/
