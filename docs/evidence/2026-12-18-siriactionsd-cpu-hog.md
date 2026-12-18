@@ -152,3 +152,42 @@ SpringBoard render much more, but is **not a stable configuration yet**.
 The next experiment should keep `siriactionsd` present while excluding
 only its heavy Siri siblings, or identify the new SpringBoard abort from
 its unified logs, rather than treating this run as a finished UI.
+
+## Siri-slim follow-up: keeping siriactionsd but dropping its neighbours
+
+A third userland was built with the unchanged guarded `inject_sb.c`, but
+with `com.apple.siriactionsd` restored and these six sibling jobs denied:
+`com.apple.sirittsd`, `com.apple.siriknowledged`,
+`com.apple.SiriTTSTrainingAgent`, `com.apple.siriinferenced`,
+`com.apple.siri.sirireaderd`, `com.apple.siriappintentsd`.
+The build left out those jobs and made 651 LaunchDaemons (was 656 with
+only siriactionsd out). Its new `root.apfs` hash is
+`1aebdb091e6262446006ea2a6f7029639628aaa8a67c2c7188b2610f803143b3`;
+`flashboot.apfs` stayed
+`0a1f49dfc79305db0722ad50c81b7c1858b5df0d106ca8dc2594245a5edcf2a6`.
+
+The diagnostic image `hakios-tegu-ios272-siri-slim-top.img` (SHA-256
+`31b17e961730d12f8ef2e3977ea4d17b60ab98fe091502b6e6a3ad278d53b094`)
+used `ustacks=top` every minute and `loader_return_after=480`. It started
+at 20:25:13 and the phone was back in Android at 20:35:22. Local raw pstore:
+`pstore-ios272-siri-slim-top.txt`.
+
+This was not stable either. The CPU samples now showed real foreground UI
+work instead of the former single Siri spinner:
+
+```text
+344.68 s, busy 91%: SpringBoard[232] 26.8%, kernel_task 13.5%, backboardd[53] 12.4%, iconservicesagent[206] 3.6%, runningboardd 2.4%, InputUI[233] 1.8%, ...
+404.68 s, busy 97%: SpringBoard[245] 25.9%, kernel_task 9.9%, iconservicesagent 9.4%, backboardd 8.3%, launchd 5.7%, ..., PosterBoard[193] 1.8%
+464.68 s, busy 70%: iconservicesagent 9.9%, kernel_task 9.9%, backboardd 7.3%, launchd 5.2%, SpringBoard[272] 4.0%, ...
+```
+
+No `BackgroundShortcutRunner` appeared in these top entries, and no
+`unrecognized selector` was logged. However SpringBoard kept dying and
+restarting (PIDs 11, 223, 229, 232, 245, 262 are visible; `Corpse allowed
+4 of 5` / `5 of 5`), then at 451.3 s `Process[262] crashed: SpringBoard.
+Too many corpses being created.` These are short-lived ~40-60 s restarts,
+not the stable original configuration. Therefore one or more of the six
+removed Siri siblings is needed for SpringBoard stability; the CPU cost
+cannot be removed by simply dropping all of them. The original stable
+deny list remains the baseline for further work, with the guarded
+`SBAirplaneModeController` call retained as a harmless diagnostic fix.
