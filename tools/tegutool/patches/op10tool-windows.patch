@@ -1,0 +1,81 @@
+diff --git a/tools/op10tool/src/img2simg.rs b/tools/op10tool/src/img2simg.rs
+index 894e6d6..7046277 100644
+--- a/tools/op10tool/src/img2simg.rs
++++ b/tools/op10tool/src/img2simg.rs
+@@ -13,12 +13,14 @@ use anyhow::{ensure, Context, Result};
+ use rayon::prelude::*;
+ use std::fs::File;
+ use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom};
++#[cfg(unix)]
+ use std::os::unix::io::AsRawFd;
+ use std::path::Path;
+ 
+ const B: u64 = Block::SIZE as u64;
+ 
+ /// Data regions (start, end) in bytes; the whole file if SEEK_DATA is not supported.
++#[cfg(unix)]
+ fn data_ranges(f: &File, size: u64) -> Vec<(u64, u64)> {
+     let fd = f.as_raw_fd();
+     let mut out = Vec::new();
+@@ -37,6 +39,14 @@ fn data_ranges(f: &File, size: u64) -> Vec<(u64, u64)> {
+     out
+ }
+ 
++/// Windows has no SEEK_DATA/SEEK_HOLE here. Treat every byte as data: the
++/// existing block classifier still writes zero fills for all-zero blocks and
++/// never emits DONT_CARE for a range it could not inspect. Larger, safe output.
++#[cfg(windows)]
++fn data_ranges(_f: &File, size: u64) -> Vec<(u64, u64)> {
++    if size == 0 { Vec::new() } else { vec![(0, size)] }
++}
++
+ /// HFS+ allocation bitmap (bit per 4096-byte block, MSB first), or None when the image has no HFS+ volume header
+ /// with 4096-byte blocks. A file hole in an allocated block is zero file data (or metadata) that macOS stored
+ /// sparsely in the raw image: as DONT_CARE the flash left the old userdata bytes there. 2026-10-27: 79 MiB in 20296
+diff --git a/tools/op10tool/src/ipsw.rs b/tools/op10tool/src/ipsw.rs
+index ed83197..6da009a 100644
+--- a/tools/op10tool/src/ipsw.rs
++++ b/tools/op10tool/src/ipsw.rs
+@@ -9,13 +9,32 @@ use rayon::prelude::*;
+ use std::collections::HashSet;
+ use std::fs::{self, File, OpenOptions};
+ use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+-use std::os::unix::fs::FileExt;
+ use std::path::Path;
+ use std::sync::atomic::{AtomicU64, Ordering};
+ use std::sync::Mutex;
+ use std::time::Duration;
+ use zip::CompressionMethod;
+ 
++/// Positional write-all used by the parallel range downloader below.
++#[cfg(unix)]
++fn write_all_at(f: &File, data: &[u8], offset: u64) -> io::Result<()> {
++    use std::os::unix::fs::FileExt;
++    f.write_all_at(data, offset)
++}
++
++/// std's Windows positional write can be partial; keep writing the remainder.
++#[cfg(windows)]
++fn write_all_at(f: &File, data: &[u8], offset: u64) -> io::Result<()> {
++    use std::os::windows::fs::FileExt;
++    let mut done = 0usize;
++    while done < data.len() {
++        let n = f.seek_write(&data[done..], offset + done as u64)?;
++        if n == 0 { return Err(io::Error::new(io::ErrorKind::WriteZero, "seek_write wrote zero bytes")); }
++        done += n;
++    }
++    Ok(())
++}
++
+ fn agent() -> ureq::Agent {
+     ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(30)).timeout_read(Duration::from_secs(120)).build()
+ }
+@@ -103,7 +122,7 @@ fn fetch(agent: &ureq::Agent, url: &str, m: &Member, outdir: &Path, jobs: usize,
+         todo.par_iter().try_for_each(|&k| -> Result<()> {
+             let st = k * chunk;
+             let en = (st + chunk).min(size) - 1;
+-            f.write_all_at(&range(agent, url, m.data0 + st, m.data0 + en)?, st)?;
++            write_all_at(&f, &range(agent, url, m.data0 + st, m.data0 + en)?, st)?;
+             writeln!(log.lock().unwrap(), "{k}")?;
+             let g = (got.fetch_add(en - st + 1, Ordering::SeqCst) + en - st + 1).min(size);
+             println!("{name}: {}% ({}/{} MiB)", g * 100 / size, g >> 20, size >> 20);
