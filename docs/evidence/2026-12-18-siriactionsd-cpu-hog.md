@@ -204,3 +204,16 @@ The prepared replacement RAM-only image
 This exact rebuilt image has not yet had a separate boot run; it restores
 the configuration whose earlier boots are recorded above. The phone is in
 Android, `sys.boot_completed=1`.
+
+## Where the expensive helper comes from
+
+Inspecting the extracted IPSW rootfs locates the spinner as
+`System/Library/PrivateFrameworks/WorkflowKit.framework/XPCServices/BackgroundShortcutRunner.xpc/BackgroundShortcutRunner`.
+It is an on-demand XPC service in the WorkflowKit framework, not a root
+LaunchDaemon with its own top-level job file. `STOCK_DENY` removes the
+top-level `com.apple.siriactionsd` job, which is why the two experiments
+above could remove or keep the parent but could not disable only this
+child. A more precise future fix would need to suppress that XPC service
+without losing the parent's services, or stop whatever request keeps the
+runner busy. The current stable build therefore leaves the full Siri set
+in place and keeps the display/input work as an open usability issue.
