@@ -191,3 +191,16 @@ removed Siri siblings is needed for SpringBoard stability; the CPU cost
 cannot be removed by simply dropping all of them. The original stable
 deny list remains the baseline for further work, with the guarded
 `SBAirplaneModeController` call retained as a harmless diagnostic fix.
+
+After these experiments the WSL userland was rebuilt once more with the
+original seven-entry `STOCK_DENY` (657 LaunchDaemons, 736 jobs) and the
+guarded diagnostic still in place. Its `root.apfs` SHA-256 is
+`b560f34bf9b8351373e4c2012c838c06cccc524877d7c7249cdbb73b5acd1c35`;
+`flashboot.apfs` is still
+`0a1f49dfc79305db0722ad50c81b7c1858b5df0d106ca8dc2594245a5edcf2a6`.
+The prepared replacement RAM-only image
+`hakios-tegu-ios272-stable-guard.img` has SHA-256
+`62be259535d8c89306736f0a52d664acf0f7499b8890d9496fd035a028c4951b`.
+This exact rebuilt image has not yet had a separate boot run; it restores
+the configuration whose earlier boots are recorded above. The phone is in
+Android, `sys.boot_completed=1`.
