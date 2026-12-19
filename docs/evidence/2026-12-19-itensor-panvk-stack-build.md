@@ -98,3 +98,26 @@ Serve riavviarlo in Android/Fastboot per `fastboot boot` RAM-only.
 Dopo l'avvio dovranno essere letti i log di NativeMaliMetal/PanVK e
 verificati fisicamente sfondo, widget, fluidità e FPS. Il fix batteria e
 la termica non sono stati integrati in questo passaggio.
+
+## Tentativi di boot: immagine non avviata
+
+Dopo il riavvio in Fastboot, `fastboot boot` della prima immagine
+(`743da05b…efa41`) ha risposto `Booting OKAY` ma l'USB è ricomparso
+come Android Bootloader Interface invece di Apple. Ripetuto il
+19-12-2026 alle 13:06:50: stessa firma, bootloader di nuovo presente
+dopo pochi secondi. La vecchia `metal-ws` è stata avviata subito dopo e
+ha enumerato Apple USB (13:09:30), quindi il dispositivo è sano e il
+difetto è specifico della nuova immagine.
+
+Per escludere il percorso mancante `fw/aoc.bin` è stata rigenerata una
+seconda immagine con quel file come segnaposto vuoto (init.c prevede
+esplicitamente un'immagine senza aoc.bin; l'AoC è comunque disabilitato).
+Nuovo SHA-256:
+`b025aebd10180b1e3524f3c6ba86680a32261d4c531a0aa7d39213b0c62af8b2`.
+`check-image.sh` conferma APFS pulito e tutti i 793 entry riletti uguali.
+Avvio del 19-12-2026 alle 13:13:05: stesso esito, di nuovo Fastboot,
+nessuna enumerazione Apple. **Lo stack iTensor/PanVK è compilato e
+confezionato, ma non è ancora stato eseguito sul telefono.** La causa
+del rifiuto prima di Apple USB è da individuare (U-Boot/loader/payload
+più piccolo); il segnaposto AoC non l'ha risolta. Non ci sono risultati
+di fluidità, sfondo o widget da questa build.
