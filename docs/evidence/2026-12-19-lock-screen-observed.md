@@ -73,3 +73,32 @@ watchdog resets and `akita touch` messages/counters during the physical
 touch. A follow-up payload can use `QUIET=1` to keep verbose text off the
 panel and a diagnostic `ustacks` sample or USB log so normal lock-screen
 rendering is easier to distinguish from a respring.
+
+## Prepared follow-up payload (not yet booted)
+
+`hakios-tegu-ios272-quiet-loopdiag.img` was prepared after the physical
+observation; its SHA-256 is
+`7bf380c853e80e5894d9a4871210db01cb5371f8ec54d516a1a350c6252638d3`.
+It keeps the stable original deny-list userland, `touchscreen=2` and the
+persistent `darwin` root/cryptex/data volumes, but:
+
+* sets `QUIET=1`, so the panel is not continuously covered by kernel
+  verbose output; the kernel still keeps its log in memory;
+* takes `ustacks=top` samples every 60 s from 120 s, to see whether a
+  single process (SpringBoard, backboardd or the Siri worker) is spinning
+  during the visible loop;
+* enables `touch_lat=1`, which makes every sample actually posted by a
+  touch driver go into the loader log, and `show_taps=1`, which draws
+  fingers read from the separate `/dev/hakios-touch-tap` queue. Together
+  with the existing `akita touch: ... touch N` counters, this distinguishes
+  whether the chip sends TCM touch reports, whether the driver posts them,
+  and whether the UI-side reader consumes them;
+* sets `loader_return_after=600` only for this diagnostic run, so the
+  kernel returns its log and the phone enters Android without needing a
+  manual reset. It is not the stay-running payload.
+
+It has not yet been launched: after the physical inspection the host could
+no longer see the phone on USB (neither Android ADB nor an Apple USB
+device was present at 01:33). The next session must first reconnect/power
+the phone and, if possible, boot it back to Android to preserve the pstore
+of the stay-touch run before launching this diagnostic image.
