@@ -1,5 +1,28 @@
 # Pixel 9a (tegu): status
 
+## Update 2026-12-19 — read the roadmap first
+
+Current planning and contribution entry points are in
+[docs/ROADMAP-2026-12-19.md](docs/ROADMAP-2026-12-19.md). The older notes below
+describe the original HakiOS bring-up and are not the current status of the
+graphics work.
+
+- **Working fallback:** HakiOS boots iOS 27.2 RAM-only with the software UI,
+  but it is very slow and laggy and has no usable accelerated GPU. The
+  verified fallback image launched on 2026-12-19 at 18:51:29; Apple USB
+  appeared at 18:52:15 and the maintainer confirmed the UI works. The image
+  is local-only, not committed.
+- **Active line:** pure iTensor (`kernel` 9362f0f, `malimetal` 3b3d400).
+  Native kernel and loader compile and execute. Both `cpus=1` and `cpus=2`
+  panic around 38.6 s; the known caller is `zalloc_uaf_panic`, a detection of
+  memory corruption rather than the writer. See
+  [the evidence note](docs/evidence/2026-12-19-itensor-pure-first-boot-panic.md).
+- **Abandoned shortcut:** HakiOS + iTensor MaliService hybrid stalled after
+  18 Panthor calls with the CoreAnimation render-server spinning.
+- **Immediate blocker:** retrieve the complete kernel panic through a
+  RAM-only channel, symbolize its backtrace and fix the base-kernel zalloc
+  corruption before any further GPU work or userland integration.
+
 HakiOS (the iOS 27.2 user space of the iPhone 11, 24B119, n104ap, arm64e, on XNU) on the Google Pixel 9a (Tensor G4
 "zumapro", Mali-G715). Last update: 2026-12-15.
 

@@ -24,8 +24,8 @@ others; metal2vulkan GPL/LGPL; U-Boot GPL-2.0+; tools MIT). The tracker's old
 | Branch | Commit | Intended reuse |
 |---|---|---|
 | `main` | `ae97e97acaef7be4baedd661e5c9ef4412788cb3` | Credits, branch map, licence boundaries. |
-| `kernel` | `cc9e5c2260ba4c151fc0dd610744234d2de41abc` | HakiOS XNU with working caiman drivers: `drivers/board/zuma_{amp,aoc,bcm_sta,bt,mali,pcie,touch,trusty,usb_net}.c`, `drivers/iokit/ZumaMali.cpp`, audio/battery/thermal work. Port board facts, not caiman pin/Bus assumptions. |
-| `malimetal` | `c566fa10ef2be7b265633299d66b501433988f15` | MaliMetal Metal plug-in and DRM layer over Mesa PanVK. |
+| `kernel` | `9362f0f97cce7302fae970c2a182a1398f25515f` | HakiOS XNU with working caiman drivers: `drivers/board/zuma_{amp,aoc,bcm_sta,bt,mali,pcie,touch,trusty,usb_net}.c`, `drivers/iokit/ZumaMali.cpp`, audio/battery/thermal work. Port board facts, not caiman pin/Bus assumptions. 2026-12-19: pure-iTensor tegu build at this commit panics in zalloc around 38.6 s even with one core. |
+| `malimetal` | `3b3d400654f33e19452ad4ff5a5c237a8d218de4` | MaliMetal Metal plug-in and DRM layer over Mesa PanVK. 2026-12-19 update: Weather and the App Store get a device of their own. |
 | `mali-kmod` | `d7b821f2308606c64562e94c5923fc5bebbece56` | Ken-u's Mali kernel driver as used by iTensor; see its own licence. |
 | `mesa` | `d3e552f835593e58cfb6a24a238fdb58fd3a45c9` | Mesa 26.3.2 with PanVK/Panfrost changes for the Darwin Mali driver. |
 | `metal2vulkan` | `56f0116b985f187de1227090918de1f7b4751fc0` | Metal-to-Vulkan runtime with iOS 27 fixes; GPL/LGPL. |
