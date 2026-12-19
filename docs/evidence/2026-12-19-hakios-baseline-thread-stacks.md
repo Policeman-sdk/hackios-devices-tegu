@@ -129,3 +129,41 @@ sono una prova di rendering software in spin. Quadro finora: con cpus=2 entrambi
 i core saturano, ma il render-server campionato e' in attesa su un mutex.
 Prossimo passo: tabella `.symbols` locale completa (o disassemblaggio/caller
 dei frame QuartzCore) per nominare il lock e l'eventuale detentore.
+
+## Conferma: tutti i thread di backboardd
+
+Immagine `hakios-tegu-c2-stack-backboardd-all.img`, SHA-256
+`1a089c59f5e652eac0ee82eac62e32ba1893d6c95755c1894d0a5746d4f9d8a0`.
+Argomenti: baseline `cpus=2`, `metal=1`, `loader_return_after=240`,
+`ustacks=backboardd ustacks_at=210 ustacks_tname=* ustacks_threads=32
+ustacks_ms=5000 ustacks_count=2`.
+Dispatch 20:25:09, Apple USB 20:25:52, rientro 20:31:21. Due campioni,
+17 thread per campione, slide `0x3b98000`.
+
+I tre thread marcati `(running)` sono tutti worker idle del thread pool:
+
+```text
+0x1840d3908 -> _start_wqthread + 0x0
+0x1840d4284 -> __pthread_wqthread + 0x170
+0x240781a80 -> ___workq_kernreturn + 0x8
+```
+
+Il render-server (`thread 0x1cf`) ha lo stesso inizio dello stack precedente:
+`___psynch_mutexwait` -> `libsystem_pthread` -> QuartzCore. Anche
+`display.primary`, `frameinfo.primary`, `asynchronous` e `akita input` sono
+in attesa su IPC/mutex/input, non marcati running in questi campioni.
+
+Disassemblando il call-site QuartzCore al ritorno `0x187effab0` (slide
+`0x3b98000`, quindi unslid `0x184367ab0`) si trova la chiamata
+`bl 0x18813b850`, un trampolino con GOT `0x1e1f5b750`. Decodificato il
+chained pointer, il target e' `_pthread_mutex_lock`. La chiamata successiva
+al ritorno usa `_pthread_mutex_unlock`; sono quindi un lock/unlock ordinari
+attorno a un oggetto QuartzCore dell'offset `[x19,#96]`.
+
+Conclusione misurata: **il render-server e' in attesa su `_pthread_mutex_lock`
+in QuartzCore; nessun altro thread backboardd era running in quei campioni**.
+Il detentore non e' quindi identificato tra i running di backboardd. Puo'
+essere un thread backboardd non running che detiene il lock, un lock
+condiviso con un altro processo, oppure un'attesa fisiologica. Mancano ancora i
+nomi locali QuartzCore per dire quale oggetto/operazione sia; non si attribuisce
+il lag a questo lock senza quella prova.
