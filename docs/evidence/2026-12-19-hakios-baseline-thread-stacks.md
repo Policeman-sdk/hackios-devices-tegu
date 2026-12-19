@@ -167,3 +167,20 @@ essere un thread backboardd non running che detiene il lock, un lock
 condiviso con un altro processo, oppure un'attesa fisiologica. Mancano ancora i
 nomi locali QuartzCore per dire quale oggetto/operazione sia; non si attribuisce
 il lag a questo lock senza quella prova.
+
+## Bound della funzione QuartzCore e limiti della risoluzione
+
+Il prologo e' unslid `0x184367a74` (`pacibsp`, frame di 80 byte): prende
+`x0=this`, `x1`, `v0` double, salva `this` in x19 e immediatamente fa
+`add x0, x0, #944; bl _pthread_mutex_lock`. Aggiorna poi alcuni campi floating
+point/bitmask dell'oggetto e chiama `_pthread_mutex_unlock` prima di tornare.
+La funzione non referenzia stringhe o selettori Objective-C nell'intervallo
+disassemblato. `sym callers` non trova chiamate dirette; `sym ptrs` trova tre
+entry in tabelle di IMP (`0x1e2258590`, `0x1e22587f8`, `0x2f56bd468`). I record
+sono puntatori concatenati/autenticati, non un `method_t` direttamente
+decodificabile con il selettore; non attribuisco quindi un nome.
+
+Quindi per arrivare al nome del metodo QuartzCore serve la tabella locale
+`.symbols` completa o un'analisi dei metadati Objective-C piu' profonda.
+Stato attuale: lock nominato (`_pthread_mutex_lock`), funzione e offset del
+mutex individuati, detentore e nome del metodo ancora sconosciuti.
