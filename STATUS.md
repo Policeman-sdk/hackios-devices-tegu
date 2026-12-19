@@ -2,6 +2,12 @@
 
 ## Update 2026-12-19 — read the roadmap first
 
+**Decisione mantenitore, 2026-12-19: linea sperimentale chiusa.** Si usa solo
+il boot HakiOS funzionante come baseline attiva. I worktree e le immagini
+iTensor puro e ibrido non funzionanti sono stati rimossi dall'ambiente di
+lavoro; restano soltanto come storia nelle evidenze e nel Git. La frase
+“active line” qui sotto descrive il lavoro concluso, non il piano corrente.
+
 Current planning and contribution entry points are in
 [docs/ROADMAP-2026-12-19.md](docs/ROADMAP-2026-12-19.md). The older notes below
 describe the original HakiOS bring-up and are not the current status of the
