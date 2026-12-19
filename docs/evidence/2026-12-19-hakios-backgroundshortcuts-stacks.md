@@ -62,3 +62,7 @@ Prossimo test: campionare molto piu' fitto attorno alla finestra calda
 per cogliere almeno un thread `(running)` e nominarne lo stack; in parallelo
 osservare `top` con intervalli brevi per capire se il consumo e' continuo o
 a burst. La baseline ha inoltre almeno due panic VM sporadici da monitorare.
+
+## Ultimo tentativo denso (pausa)
+
+Immagine `hakios-tegu-baseline-bgstack-dense.img`, SHA-256 `9a53c891c9de3dec6f27455b3e315c513fd328f07080f6560c1ee55b0439b3fb`: `cpus=2`, `loader_return_after=600`, `ustacks=BackgroundShortc ustacks_at=500 ustacks_ms=500 ustacks_count=24`. Dispatch 21:24:26, Apple USB 21:25:11, rientro 21:36:22, nessun panic. Il kernel ha stampato per tutti i 24 campioni `ustacks: no process called BackgroundShortc`: in questo boot il processo non era ancora partito nella finestra ~544-557 s, a differenza del precedente (PID 374 a524 s). Nessun campione utile; la variabilita' dell'avvio del processo rende la finestra fissa inadatta. Test sospeso e telefono riportato su baseline keep.
