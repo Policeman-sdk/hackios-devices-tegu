@@ -119,3 +119,46 @@ Immagine d'uso preparata senza timer:
 avviata 19:57:45, Apple USB 19:58:30. Il giudizio sulla reattivita'
 percepita spetta al mantenitore; la CPU elevata impedisce di chiamarla
 ottimizzata.
+
+## Osservazione lunga (600 s): il carico non si esaurisce
+
+Immagine `hakios-tegu-baseline-longtop.img`, SHA-256
+`6ec2e82f85ba2a515818e6bf6ce2cbbd1a7bbb6e49f6e3a56e28a1390f0d838c`:
+baseline `cpus=2`, `metal=1`, `loader_return_after=600`,
+`ustacks=top ustacks_at=300 ustacks_ms=60000 ustacks_count=5`.
+
+Primo tentativo: il kernel HakiOS ha panato per un'allocazione VM da 8 GiB:
+
+```text
+panic(cpu 0 caller 0xfffffff007bfeb84):
+kmem_alloc(0xfffffff1b8420100, 8589934592, 0x200181): failed with 6 @vm_kern.c:186
+reset: by the watchdog at 10060000, so that the log survives for Android
+```
+
+Batteria Android 99%. Lo stesso file e' stato riavviato senza modifiche:
+Apple USB 20:43:50, rientro 20:55:16. Il secondo tentativo e' arrivato a
+destinazione. **La baseline ha quindi un panic VM sporadico da tenere presente**
+(non attribuito a ustacks; un solo evento osservato).
+
+Secondo tentativo, quattro campioni sopravvissuti nel tail (finestra ~60 s):
+
+```text
+[404.105] busy 170%: launchd 10.6%, dasd 10.1%, audiomxd 7.5%,
+          kernel_task 7.0%, cloudd 6.5%, geod 4.9%, SpringBoard 4.7%
+[464.107] busy 182%: linkd 7.0%, launchd 6.6%, kernel_task 5.8%,
+          logd 5.7%, SpringBoard 2.6%
+[524.110] busy 183%: BackgroundShortcuts[447] 72.4%, audiomxd 10.5%,
+          cloudd 9.4%, PerfPowerService 7.7%, kernel_task 6.2%,
+          SpringBoard 3.4%
+[584.112] busy 170%: BackgroundShortcuts[447] 92.9%,
+          icloudmailagent 10.4%, PerfPowerService 8.5%, logd 7.1%,
+          kernel_task 5.4%, SpringBoard 1.7%
+```
+
+Conclusione: dopo 7-10 minuti la CPU e' ancora quasi satura (170-183% su
+200%). `BackgroundShortcuts` non e' solo lavoro iniziale nella breve finestra
+vista con cpus=4: qui compare piu' tardi (PID 447) e sale a ~0.72-0.93 core.
+Non sappiamo ancora cosa faccia: il prossimo campione deve essere **stack dei
+suoi thread**, non abbatterlo alla cieca. Il render-server intanto resta in
+attesa sul mutex QuartzCore; il peso persistente di BackgroundShortcuts e'
+un secondo fatto distinto e ora quantificato.
