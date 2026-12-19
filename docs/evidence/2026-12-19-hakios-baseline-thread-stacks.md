@@ -1,0 +1,83 @@
+# HakiOS baseline cpus=2: stack mirati di backboardd e SpringBoard
+
+Data: 2026-12-19. Dopo il profiling `top`, che mostrava ~194-198% di carico
+su due core, e il test `cpus=4` senza aumento percepito di reattivita',
+raccolgo stack per-thread con `ustacks` del kernel HakiOS.
+
+## Backboardd / CoreAnimation render-server
+
+Immagine `hakios-tegu-c2-stack-backboardd.img`, SHA-256
+`e40316b0824911954738eb27e5a2054426f69cce3c2ad81e859a5b4d3189f333`.
+Argomenti: baseline `cpus=2`, `metal=1`, `loader_return_after=240`,
+`ustacks=backboardd ustacks_at=210 ustacks_ms=5000 ustacks_count=3
+ustacks_tname=render-server`.
+
+Dispatch 20:05:06, Apple USB 20:05:49, rientro 20:11:17. Pstore 355009 byte.
+Trovato **un solo thread**, `0x1e4 "com.apple.coreanimation.render-server"`,
+in tre campioni a uptime 254.096, 259.097, 264.098 s, slide shared cache
+`0xee0000`. I primi tre campioni hanno lo stesso stack:
+
+```text
+0x23dad00dc 0x18141e548 0x18141bedc 0x185247ab0 0x18528e844
+0x1851cb29c 0x18528e708 0x1851d85f0 0x18536a124 0x1851d8614
+0x1851d7fc8 0x18523c7b4 0x18523c878 0x1851cd1b8 0x185566160
+0x18141f01c
+```
+
+Nel terzo campione gli ultimi frame cambiano leggermente:
+`0x18523c7b4 0x18523c878` sono sostituiti da
+`0x185366c38 0x1851ccf48`, poi restano `0x185566160 0x18141f01c`.
+Il thread non e' marcato `(running)` nei campioni. Il primo indirizzo
+`0x23dad00dc` non e' nell'intervallo della shared cache; richiede la mappa
+delle immagini (rootfs/HakiOS), non basta la cache dyld.
+
+## SpringBoard
+
+Immagine `hakios-tegu-c2-stack-springboard.img`, SHA-256
+`6026cd5cd3084d4bbab5786698613b8dca707fbc81ed0c2201a288f5bca6cc85`.
+Argomenti: baseline `cpus=2`, `metal=1`, `loader_return_after=240`,
+`ustacks=SpringBoard ustacks_at=210 ustacks_tname=* ustacks_threads=32
+ustacks_ms=5000 ustacks_count=2`.
+
+Dispatch 20:11:39, Apple USB 20:12:22, rientro 20:17:24. Pstore 354914 byte.
+Primo campione: `ustacks: SpringBoard[10] 32 threads, shared cache slide
+0xbab8000, uptime 254.077`. Sono presenti 32 thread, alcuni `(running)` e
+alcuni con nome (`SBWiFiManager callback thread`,
+`com.apple.CoreMotion.MotionThread`, `CommonUtilities-WiFi-Thread`).
+Il pstore contiene anche il secondo campione (`ustacks: SpringBoard` count 4
+comprende le righe con prefisso).
+
+Esempi di stack grezzi del primo campione:
+
+```text
+thread 0xda:
+0x2486a1cd4 0x2486a5308 0x2486a5228 0x2486a5074 0x18c0ef45c
+0x18c0ee428 0x18c0ef7e4 0x238ffef24 0x1902c4aa4 0x232db8030
+0x18bf40524 0x0
+thread 0x133 (running):
+0x2486a1cd4 0x2486a5308 0x2486a5228 0x2486a5074 0x1bae9f89c
+0x1bae9fce8 0x18c06bae0 0x19b925c18 0x19b944568 0x19b926860 ...
+```
+
+Tutte le 128 righe `thread 0x` e i 4 header sono nel pstore locale
+`pstore-2026-12-19-baseline-c2-stack-springboard.txt`; il file non e'
+committato perche' contiene log del dispositivo. Non ci sono ancora nomi di
+funzione e quindi non si attribuisce il lag a SpringBoard o al render-server.
+
+## Simbolizzazione
+
+`oneios-tool sym --dsc <cartella n104> --slide 0xee0000 --index
+/home/emanu/tegu-build/dsc-index <addresses>` tenta di costruire l'indice ma
+si ferma con:
+
+```text
+image 0 (/usr/lib/libobjc.A.dylib): no dyld_shared_cache_arm64e.symbols file
+```
+
+Anche `--no-index` richiede lo stesso `.symbols`. Quindi la cache e' presente
+ma mancano le tabelle di simboli attese dallo strumento. Prossimo passo:
+generarle/estrarle con gli strumenti dyld esistenti, oppure risolvere gli
+indirizzi con i simboli delle dylib/app dal rootfs; poi mappare anche
+`0x23dad00dc` che non e' nella shared cache. Solo dopo si puo' dire in che
+funzione esatta gira il render-server e se e' un loop di rendering software o
+un'attesa.
