@@ -81,3 +81,51 @@ indirizzi con i simboli delle dylib/app dal rootfs; poi mappare anche
 `0x23dad00dc` che non e' nella shared cache. Solo dopo si puo' dire in che
 funzione esatta gira il render-server e se e' un loop di rendering software o
 un'attesa.
+
+## Simbolizzazione esterna riuscita
+
+Il file `.symbols` della cache n104 non e' fornito nella cartella HakiOS. Ho
+creato in locale una tabella locale **vuota** valida (header `local_off=0x100`,
+zero entry) per far leggere a `oneios-tool` le tabelle di simboli **esportati**
+delle immagini. Non e' una tabella di simboli locali recuperata: quindi i nomi
+`<redacted>` restano non risolti. Il file derivato e' solo nell'albero di build
+locale, non nel repo.
+
+Comando: `oneios-tool sym --dsc <24B119__iPhone12,1> --no-index --slide
+<slide> <indirizzi>`.
+
+Render-server (`slide 0xee0000`), primi frame:
+
+```text
+0x23dad00dc  libsystem_kernel.dylib   ___psynch_mutexwait + 0x8
+0x18141e548  libsystem_pthread.dylib  <redacted> + 0x54
+0x18141bedc  libsystem_pthread.dylib  <redacted> + 0xd8
+0x185247ab0  QuartzCore               <redacted> + 0x3c
+0x18528e844  QuartzCore               <redacted> + 0x114
+...
+0x185566160  QuartzCore               <redacted> + 0x20
+0x18141f01c  libsystem_pthread.dylib  __pthread_start + 0x88
+```
+
+Quindi il render-server campionato **e' fermo su un mutex pthread**
+(`__psynch_mutexwait`), non sta bruciando CPU in un loop di rendering. Questo
+spiega perche' non era `(running)`. Non dice ancora **quale** thread possieda il
+mutex o se il blocco sia fisiologico: i frame QuartzCore sono simboli locali
+redatti, servirebbe la tabella locale completa.
+
+SpringBoard (`slide 0xbab8000`), esempi:
+
+```text
+thread 0xda: mach_msg2_trap -> mach_msg2_internal -> mach_msg_overwrite
+             -> mach_msg -> libdispatch
+             -> xpc_connection_send_message_with_reply_sync -> BoardServices
+thread 0x15b (running): ulock_wake -> libsystem_platform
+             -> libobjc A.dylib -> _objc_lookUpImpOrForward
+thread 0x1e4: thread start_wqthread
+```
+
+Questi sono thread in attesa normale su IPC/ulock o lookup Objective-C; non
+sono una prova di rendering software in spin. Quadro finora: con cpus=2 entrambi
+i core saturano, ma il render-server campionato e' in attesa su un mutex.
+Prossimo passo: tabella `.symbols` locale completa (o disassemblaggio/caller
+dei frame QuartzCore) per nominare il lock e l'eventuale detentore.
