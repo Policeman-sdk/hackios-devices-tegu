@@ -106,6 +106,11 @@ All are shallow branches of `https://github.com/appmeloncreator/iTensor.git`.
 | mesa | `d3e552f835593e58cfb6a24a238fdb58fd3a45c9` | GitHub only |
 | metal2vulkan | `56f0116b985f187de1227090918de1f7b4751fc0` | GitHub only |
 
+Tracker queries of this date were regenerated with the accepted fresh CLI
+(82,268 bytes, SHA-256 `01bd473578a354824cecc6e137054adce4eec01860c5f15bf53d95d8d769e56c`;
+not authenticated by the tracker because no reference hash is published; see
+`docs/evidence/2026-12-20-tracker-cli-provenance.md`).
+
 Tracker queries of this date: `references --chip "Tensor G4"` returns
 pixel-9-pro/caiman, pixel-9-pro-xl/komodo and pixel-9a/tegu; `references --gpu
 "Mali-G715"` returns pixel-9-pro, pixel-8a, pixel-9-pro-xl and pixel-9a.
@@ -113,5 +118,5 @@ pixel-9-pro/caiman, pixel-9-pro-xl/komodo and pixel-9a/tegu; `references --gpu
 pixel-9-pro` reports GPU works via Metal/Mesa panvk at 55-60 fps, battery
 works, thermal throttling works. `gpu-issues --kind white-widgets` returned
 two fixed reports (Galaxy S21 Ultra white toggles, Galaxy S24 Ultra white
-widgets) plus the known HEVC/CMPhoto issue; no tegu-specific GPU issue.
-Raw query outputs are local artifacts under `tegu-artifacts/tracker-2026-12-20/`.
+widgets); no tegu-specific GPU issue. Raw query outputs are local artifacts
+under `tegu-artifacts/tracker-2026-12-20-v2/`.
