@@ -45,7 +45,7 @@ footer AVB con `tools/mkubootimg.py`.
 
 ## Boot E2a
 
-Prova 1/4: dispatch 23:54:49; Apple USB **non comparso** entro le 23:56:35;
+Prova 1/4 — **PANIC EARLY**: dispatch 23:54:49; Apple USB **non comparso** entro le 23:56:35;
 Android di nuovo disponibile alle 23:56:39. Pstore salvato come
 `pstore-2026-12-20-e2a-top-boot1.txt` (102.394 byte):
 `kernel returned: log at 883cd9178, 23092 bytes` e
@@ -56,3 +56,19 @@ La cmdline nel pstore contiene `loader_return_after=300`, `ustacks=top`,
 **Nessun campione `top:` e' stato prodotto**: il boot e' terminato sul panic
 noto prima dei campionamenti. Esito UI non osservato (nessuna Apple USB).
 Prove 2-4 non avviate: attesa indicazione del mantenitore.
+
+Prova 2/4: **Apple USB comparso alle 00:01:40** (dispatch 00:00:56, 44 s).
+Pstore prelevato subito dopo il rientro in Android (00:07:45), prima di
+qualsiasi altro boot: `pstore-2026-12-20-e2a-top-boot2.txt`, 355.058 byte;
+`kernel returned: log at 883cd9178, 1218992 bytes`, nessun `panic(`;
+6 campioni `top:` (72 righe processo) a uptime 134.618, 164.620, 194.623,
+224.625, 254.627, 284.630 s con CPU totale 199/199/199/198/198/195% su200%.
+Il primo campione cumulativo atteso non e' nel tail: il primo visibile
+dichiara "in the last 30001 ms". Esito UI riferito dal mantenitore:
+**sempre lenta, nessun miglioramento**.
+
+**E2a chiuso con 2 boot:** 1 panic precoce (boot1), 1 boot con6 campioni
+top (boot2). Boot3/4 non avviati. La lunghezza della cmdline non mostra
+legami con i panic: 3 dei6 panic kmem sono su immagini senza ustacks e il
+margine e'152 caratteri. Valutazione su2 boot soltanto: nessuna conclusione
+causale sulla cmdline.
