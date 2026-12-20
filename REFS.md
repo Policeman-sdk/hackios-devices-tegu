@@ -90,3 +90,28 @@ On 2026-12-18 `references --chip "Tensor G4"` returned Pixel 9 Pro
 Pixel 9 Pro's record is `metal-vulkan`, 60 fps in UI/app opening; the tracker's
 working-row evidence is in the URLs above. These are reports about other port
 runs, not measurements on this phone.
+
+## iTensor references refreshed 2026-12-20
+
+Local clones beside the HakiOS tree: `/home/emanu/tegu-build/itensor-next/`.
+All are shallow branches of `https://github.com/appmeloncreator/iTensor.git`.
+
+| Branch | Commit | Local path |
+| --- | --- | --- |
+| kernel | `f69ec6a13564e2be7085868d0cc2665e56cb99cb` | `itensor-next/kernel` |
+| malimetal | `e1ef89affb7cd8c763b70c855c69bf777325f50e` | `itensor-next/malimetal` |
+| mali-kmod | `d7b821f2308606c64562e94c5923fc5bebbece56` | `itensor-next/mali-kmod` |
+| u-boot | `da5ed1ebd126743635e61c8e7bbd8aea1bf585d5` | `itensor-next/u-boot` |
+| main | `ae97e97acaef7be4baedd661e5c9ef4412788cb3` | GitHub only |
+| mesa | `d3e552f835593e58cfb6a24a238fdb58fd3a45c9` | GitHub only |
+| metal2vulkan | `56f0116b985f187de1227090918de1f7b4751fc0` | GitHub only |
+
+Tracker queries of this date: `references --chip "Tensor G4"` returns
+pixel-9-pro/caiman, pixel-9-pro-xl/komodo and pixel-9a/tegu; `references --gpu
+"Mali-G715"` returns pixel-9-pro, pixel-8a, pixel-9-pro-xl and pixel-9a.
+`porting --codename caiman` returned no records. `status-get --device
+pixel-9-pro` reports GPU works via Metal/Mesa panvk at 55-60 fps, battery
+works, thermal throttling works. `gpu-issues --kind white-widgets` returned
+two fixed reports (Galaxy S21 Ultra white toggles, Galaxy S24 Ultra white
+widgets) plus the known HEVC/CMPhoto issue; no tegu-specific GPU issue.
+Raw query outputs are local artifacts under `tegu-artifacts/tracker-2026-12-20/`.
