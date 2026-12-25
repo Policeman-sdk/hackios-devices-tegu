@@ -1,0 +1,64 @@
+GOLDEN PHASE 1 — wp7370f — HakiOS tegu (Pixel 9a)
+frozen from verified run 2026-12-23; read-only audit manifest
+
+## Recipe binaries and sources
+f23972766c3fd6ec874b77a10dae2bbd9379ee8c1065ad3e4c9d562d0ba70787  <build-root>/hakios-kernel-sync
+9530244e6d17d3664b570e36371660a979b28a485dd318ec5d107033ca092c1c  <build-root>/init-gpu1b
+9fd85b46d11bb310556e804604b7b02b04c0de172d980963159b697aa0e8765e  <artifact-basename>/libhakios-edr
+054223d0bf21ff4ac7a1523f2ea52d74994e123dc15cfbf5319c18a3bc181248  <artifact-basename>/libhakios-poster-7370f
+e0d415c3cab343384dfe6131d7cce09764fd64cc9a21c3a2a4c876c2c340a66a  <artifact-basename>/libhakios-sb-wp
+e4fc62fca3208a5e9c8547f5a0947d187a4fc2de47e768b9e68128b54cb65f3b  <artifact-basename>/libhakios-wallpaper
+ed2910344a2835da922fb329a2804863eaed45027af78071edc4e27cddb38a2a  <artifact-basename>/libhakios-chronod
+c8d9c488d47b54834329e6fd8265f9e94aaae77dce8ae4459ef496261f164df8  <build-root>/inject_poster_7370f.c
+b42afe7143e789627ea6a4f2b579f3da44a22773ef835d0ca288e67252c2b302  <build-root>/inject_sb_wp.m
+76cd273f7e288adeaab4d46469f50768ad3ff6eb9c2b02f4da59e6ae67196fc0  <artifact-basename>/libhakios-poster-7370e
+f8824fed793f65931f1da4be19b700f4cad591a4bfe8e59cddc24ef2b7434f22  <build-root>/inject_poster_7370e.c
+
+## bundle-arm64e
+68842beb17dbbb5b3e80f0865677794d784913b8d36c1456e2553eaabb8f7fd4  <build-root>/bundle-arm64e/HakiosMetal
+beeed4f47cb43ff04086a09fb54e53ef651cbc9ad2b1ac28c07f7d5f9b8ea58b  <artifact-basename>/bundle-arm64e/libvulkan_panfrost
+
+## Build tools
+d6d34b2f7edfae99a0950f195e850ab2b65178a408818dca9ff9c758cc69e1be  <build-root>/hakios-xnu-kernel/tools/apfs/mkapfs.py
+5249142da9662b3ce74155fa956ed1fc841e68557ad5bc8864aa3c6d2ff5f4cf  <build-root>/hakios-xnu-kernel/tools/apfs/check-image.py
+
+## Final image (same bytes in build and artifacts, and across RAM boot)
+4416565124f79fc57b8da9e2b69312fdd65b5ec8079bd4522f33658bd522f7a2  <artifact-basename>/hakios-xnu-kernel/build/tegu/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-sync-wp7370f
+4416565124f79fc57b8da9e2b69312fdd65b5ec8079bd4522f33658bd522f7a2  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-sync-wp7370f
+
+## FIRST_ARGS (exact single line)
+cpus=8 ufs=2 ufs_write=1 root_apfs=ufs_darwin var_hfs=ufs_darwin_data touchscreen=2 buttons=1 bls_hold=1 mali_keep=1 ignition_force_dylib_root=cryptex launchd_unsecure_cache=1 usbmux=1 loader_return_after=150 hakios_arm64e=1 kmali=8 kmali_delay=0 metal=1 mali-panvk-debug=noafbc fbwidth=1080 fbheight=2424
+length=305 bytes sha256=eecbf0b3a0831a51b1084aeeb8824efe6a5d35943ba8813cf115dd283ff45a51
+no gpu_slc, no dvfs=1, no thermal=1
+
+## mkapfs command (from userland/, output root-volume image)
+python3 ../tools/apfs/mkapfs.py -z --plain fw --plain lib/HakiosMetal.bundle/HakiosMetal -o root-volume image akita=root
+
+## Golden run logs and pstore
+d9fcff1507e58a7089e14e352601f10782a3a085c43ce6374bf6c44151c6db4e  <artifacts-root>/live-gpu1b-metal5-c8-edr-pgfix-sync-wp7370f-port1.txt  1325256 bytes
+ec69b5b48ab87b94f2630a44289601cc2098939b421e812d6d67a0473593b431  <artifacts-root>/live-gpu1b-metal5-c8-edr-pgfix-sync-wp7370f-port5-k.txt  291026 bytes
+57516d0fbefebf8669f208beb69b32a67281ddf734687772ae351523552791ee  <artifacts-root>/pstore-gpu1b-metal5-c8-edr-pgfix-sync-wp7370f.txt  355145 bytes
+
+## Rollback baselines
+
+## Protected rollback files
+2413a55e9ccfdccb0aa37d831760e9013b03a837ae73ad90e731c84a4881448a  <build-root>/hakios-xnu-kernel/hakios-kernel
+72a3670d4c7a64f9bffa6cb95d7cb0db2920cc699f8c17c320cefca9e0e24176  <build-root>/hakios-xnu-kernel/userland/root/sbin/init
+7e8fcd0ff6ea4b1db356842d901ab75c3ef8364cb9669b7ee7d3d1f0f09ed435  <build-root>/hakios-xnu-kernel/userland/root/etc/rc
+4a55a102af8d011dec1bb3762a775e3307a52be05b2b831159e842673fed9c1e  <build-root>/hakios-xnu-kernel/userland/root/etc/inject.conf
+3d9d86c16f509c0cee16c4f63cdb40796e878e8637ab4ae691aeecef4eae30f7  <build-root>/hakios-xnu-kernel/userland/root/lib/HakiosMetal.bundle/HakiosMetal
+c632b2fd68509d517408df9167da5480e21742af128cd0bd9910231a85b3b636  <artifact-basename>/hakios-xnu-kernel/userland/root/lib/HakiosMetal.bundle/libvulkan_panfrost
+f1e71f750bbfdd18c1b31a3bdb31211fb4ece6760ddc815598428b04eacc03e2  <artifact-basename>/hakios-xnu-kernel/userland/root/lib/libhakios
+0558f07076da648fbd6adcca2c403b9aad7921128564fdd74f064ac68bcdc42e  <artifact-basename>/hakios-xnu-kernel/userland/root/lib/libhakios.bt
+eacb07a44e82c194b6a25b05115146eb696729f16cd3cab4111d16325955f7f2  <artifact-basename>/hakios-xnu-kernel/userland/root
+1348f3bf1fba0458c4967ba7666ab9f132c4c288b155b08cc9b73b5f05f685ed  <build-root>/hakios-xnu-kernel/userland/src/inject.c
+457fb28634675303b8eef4cb94df2cdc2717edc9f830aa986c9bcd2e6378ef9d  <build-root>/hakios-xnu-kernel/userland/src/inject_bt.c
+42854d2ad5fda59983ac72777235bf0a7f653d9d2d49ec33da271d908188dd84  <build-root>/hakios-kernel-pgfix
+8563d137a78515993e05076c79fbd5043236e508c1e8d3ef0b0f15f110056346  <build-root>/inject_poster.c
+
+## Golden outcome (verified from the frozen run)
+FIRST_ARGS length=305; one occurrence in payload.bin followed by NULs.
+Display 1080x2424 on panel 1080x2424, 4320 bytes per row; fLetterbox=false.
+Wallpaper: CollectionsPoster first 0 trees, then 8 trees -> 10 trees; 6 shape layers under 360x808; 12 logged pictures at 1080x2424.
+Report: knownExtensions=21; PRPosterRoleLockScreen posters=1; PRPosterRoleAmbient posters=1; PRPosterRoleBackdrop posters=0 error -2203.
+pstore: panic=0; reset by watchdog; GenericARMCPU:start=8.

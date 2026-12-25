@@ -1,0 +1,22 @@
+GOLDEN PHASE 2B — tegu5-nopcie — SLC reale attiva — HakiOS tegu (Pixel 9a)
+frozen from verified single boot 2026-12-23; read-only audit manifest
+
+## Artefatti Fase 2B
+35aca8329008133749d9602278704fcca7adfb9380288e49b05416814e19aa56  <build-root>/hakios-kernel-tegu5
+2054cb72dd5e325d38d588eb1c67536feba999bdd5fab56daa80b40dcd641e35  <build-root>/tegu5-slc-bt.patch
+bd8b2f407147cc2341ae95380fd7614fab1312b6200932c61acfce43694f28f7  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-tegu5-nopcie-wp7370f
+3258287a785f9ff674c0ac2302ef5cca1b13909ebe083e8ca797d78875d4d6fd  <artifacts-root>/live-tegu5-nopcie-wp7370f-port1.txt
+eda6b372867af197b25391b752c0be2cd3bfb1bd235698615c1c353fc7547661  <artifacts-root>/live-tegu5-nopcie-wp7370f-port5-k.txt
+654e457461ee03c1a4b632577bb86e5746f19c83c7cbe8fb3b3b1044e7d04fb0  <artifacts-root>/pstore-tegu5-nopcie-wp7370f.txt
+
+FIRST_ARGS length=363 chars; one occurrence followed by NUL; NO pcie=1, NO bt=1, NO display_probe
+FIRST_ARGS=cpus=8 ufs=2 ufs_write=1 root_apfs=ufs_darwin var_hfs=ufs_darwin_data touchscreen=2 buttons=1 bls_hold=1 mali_keep=1 ignition_force_dylib_root=cryptex launchd_unsecure_cache=1 usbmux=1 loader_return_after=150 hakios_arm64e=1 kmali=8 kmali_delay=0 metal=1 mali-panvk-debug=noafbc fbwidth=1080 fbheight=2424 zbatt=1 tegu_probe=1 tegu_dvfs=1 tegu_max_lvl=3 gpu_slc=1
+
+## Riferimenti manifest precedenti (intatti)
+91f33201a1282c363009d35f070009c06c33d146d5504053600c8786b1a22dd9  <build-root>/GOLDEN-PHASE1-wp7370f.txt
+52a8cd8a50e23054a04016e6baaba6cd6eaf42f310f5f5c4738106369af80f43  <build-root>/GOLDEN-PHASE2-tegu4.txt
+
+## Esito verificato
+Kernel SHA matches tegu5 built 35aca8329008133749d9602278704fcca7adfb9380288e49b05416814e19aa56.
+SLC enabled before ZumaMali mali_start: state=1 ptid=3 PBHA=5 mask=0x2800000000000000.
+Boot stable to 189.678097 s; panic=0; tmu_peak_all=71 C; cap_hits=10; rollback=0.

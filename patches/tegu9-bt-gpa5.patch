@@ -1,0 +1,81 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.akita_bt.c
++++ b/xnu-gpu1a/bsd/dev/hakios.akita_bt.c
+@@ -47,11 +47,11 @@
+ #define SYSREG_USI_MODE         0x4e4           /* syscon@154204E0, samsung,usi-offset 4 */
+ #define USI_MODE_UART           0x1
+ #define GPIO_ALIVE_PHYS         0x154d0000ULL
++#define GPIO_GPA5_PHYS          0x154e0000ULL   /* host wake: GPA5-6 (DT bt-host-wake), not GPN6 */
+ #define GPA3                    0x060           /* read only: NOT the UART (pins 0/1 are a bit-banged SPMI bus) */
+ #define GPIO_PERIC1_PHYS        0x10c40000ULL
+ #define GPP24                   0x060           /* pin 3: the latch enable of BT_REG_ON ("bt-ble-dbo-le") */
+ #define GPIO_CUSTOM_PHYS        0x15060000ULL
+-#define GPN6                    0x0c0           /* pin 0: host wake (the chip's, an input) */
+ #define GPN8                    0x100           /* pin 0: BT_REG_ON */
+ #define GPN9                    0x120           /* pin 0: device wake */
+ #define PIN_CON                 0x0
+@@ -78,7 +78,7 @@
+ #define UFSTAT_RX_COUNT(v)      ((v) & 0x1ffu)
+ #define UFSTAT_TX_FULL          (1u << 24)
+ 
+-static vm_offset_t cmu, sysreg, gpio_alive, gpio_custom, gpio_peric1, uart;
++static vm_offset_t cmu, sysreg, gpio_alive, gpio_custom, gpio_peric1, gpio_gpa5, uart;
+ static uint32_t src_hz;
+ 
+ static uint32_t rd(vm_offset_t a) { return *(volatile uint32_t *)a; }
+@@ -100,10 +100,10 @@
+ say_state(const char *when)
+ {
+ 	printf("akita bt: %s: CMU_APM mux %#x/%#x div %#x gates %#x/%#x/%#x qch %#x; USI mode %#x; gpa3 con %#x dat %#x pud %#x; "
+-	    "gpn6 %#x/%#x gpn8 %#x/%#x gpn9 %#x/%#x\n", when, rd(cmu + CMU_MUX_APM_FUNC), rd(cmu + CMU_MUX_APM_FUNCSRC),
++	    "gpa5 %#x/%#x gpn8 %#x/%#x gpn9 %#x/%#x\n", when, rd(cmu + CMU_MUX_APM_FUNC), rd(cmu + CMU_MUX_APM_FUNCSRC),
+ 	    rd(cmu + CMU_DIV_USI1_UART), rd(cmu + CMU_GATE_IPCLK), rd(cmu + CMU_GATE_PCLK), rd(cmu + CMU_GATE_RSTNSYNC),
+ 	    rd(cmu + CMU_QCH), rd(sysreg + SYSREG_USI_MODE), rd(gpio_alive + GPA3 + PIN_CON), rd(gpio_alive + GPA3 + PIN_DAT),
+-	    rd(gpio_alive + GPA3 + PIN_PUD), rd(gpio_custom + GPN6 + PIN_CON), rd(gpio_custom + GPN6 + PIN_DAT),
++	    rd(gpio_alive + GPA3 + PIN_PUD), rd(gpio_gpa5 + PIN_CON), rd(gpio_gpa5 + PIN_DAT),
+ 	    rd(gpio_custom + GPN8 + PIN_CON), rd(gpio_custom + GPN8 + PIN_DAT), rd(gpio_custom + GPN9 + PIN_CON),
+ 	    rd(gpio_custom + GPN9 + PIN_DAT));
+ }
+@@ -225,11 +225,11 @@
+ {
+ 	pin_set(gpio_custom + GPN8, 0, 1, 0, on);
+ 	delay(20);
+-	pin_set(gpio_peric1 + GPP24, 3, 1, 0, 0);
++	pin_set(gpio_peric1 + GPP24, 3, 0, 0, 0);
+ 	delay(10);
+-	pin_set(gpio_peric1 + GPP24, 3, 1, 0, 1);
++	pin_set(gpio_peric1 + GPP24, 3, 0, 0, 1);
+ 	delay(10);
+-	pin_set(gpio_peric1 + GPP24, 3, 1, 0, 0);
++	pin_set(gpio_peric1 + GPP24, 3, 0, 0, 0);
+ }
+ 
+ static void
+@@ -408,7 +408,7 @@
+ 		src_hz = v;
+ 	}
+ 	say_state("as found");
+-	pin_set(gpio_custom + GPN6, 0, 0, 1, -1);               /* host wake: an input, pulled down as Android has it */
++	pin_set(gpio_gpa5, 6, 15, 1, -1);               /* host wake: DT bt-host-wake gpa5-6, function15, input/pud1 */
+ 	pin_set(gpio_custom + GPN9, 0, 1, 0, 0);
+ 	power_pin(0);
+ 	delay_for_interval(43, NSEC_PER_MSEC);
+@@ -419,7 +419,7 @@
+ 	delay_for_interval(150, NSEC_PER_MSEC);
+ 	say_uart("before HCI_Reset");
+ 	printf("akita bt: gpp24 con %#x dat %#x; CTS %s; host-wake %u\n", rd(gpio_peric1 + GPP24 + PIN_CON),
+-	    rd(gpio_peric1 + GPP24 + PIN_DAT), (rd(uart + UMSTAT) & 1u) ? "given" : "NOT given", rd(gpio_custom + GPN6 + PIN_DAT) & 1u);
++	    rd(gpio_peric1 + GPP24 + PIN_DAT), (rd(uart + UMSTAT) & 1u) ? "given" : "NOT given", (rd(gpio_gpa5 + PIN_DAT) >> 6) & 1u);
+ 	n = uart_receive(junk, sizeof(junk), 20);
+ 	if (n != 0) {
+ 		printf("akita bt: %u bytes came by themselves after power-on (first %02x)\n", n, junk[0]);
+@@ -678,8 +678,9 @@
+ 	gpio_alive = ml_io_map(GPIO_ALIVE_PHYS, 0x1000);
+ 	gpio_custom = ml_io_map(GPIO_CUSTOM_PHYS, 0x1000);
+ 	gpio_peric1 = ml_io_map(GPIO_PERIC1_PHYS, 0x1000);
++	gpio_gpa5 = ml_io_map(GPIO_GPA5_PHYS, 0x1000);
+ 	uart = ml_io_map(UART_PHYS, 0x1000);
+-	if (!cmu || !sysreg || !gpio_alive || !gpio_custom || !gpio_peric1 || !uart) {
++	if (!cmu || !sysreg || !gpio_alive || !gpio_custom || !gpio_peric1 || !gpio_gpa5 || !uart) {
+ 		printf("akita bt: could not map its registers\n");
+ 		return;
+ 	}

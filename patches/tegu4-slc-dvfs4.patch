@@ -1,0 +1,128 @@
+--- a/xnu-gpu1a/bsd/dev/board/zuma_mali.c
++++ b/xnu-gpu1a/bsd/dev/board/zuma_mali.c
+@@ -1480,6 +1480,9 @@
+ 
+ /* the GPU's SLC partition's PBHA, already shifted into the page descriptor's [62:59]; 0 unless gpu_slc=1 enabled it */
+ static uint64_t slc_pbha;
++static int g_slc_tried, g_slc_state, g_slc_ptid, g_slc_rc;
++static unsigned g_slc_pbha;
++int zuma_mali_slc_status(int *ptid, unsigned *pbha, int *rc) { if (ptid) *ptid = g_slc_ptid; if (pbha) *pbha = g_slc_pbha; if (rc) *rc = g_slc_rc; return g_slc_state; }
+ 
+ extern int akita_acpm_xfer(unsigned channel, uint32_t cmd[4]);
+ 
+@@ -1499,6 +1502,7 @@
+ 	if (!PE_parse_boot_argn("gpu_slc", &slc, sizeof(slc)) || slc == 0) {
+ 		return;
+ 	}
++	g_slc_tried = 1; g_slc_state = -1; g_slc_rc = 0;
+ 
+ 	/* FVP_PT firmware version: major must match, or the protocol below would mean something else */
+ 	cmd[0] = 0;
+@@ -1506,10 +1510,12 @@
+ 	cmd[2] = SLC_PT_VERSION;
+ 	cmd[3] = 0;
+ 	if (akita_acpm_xfer(SLC_ACPM_CHANNEL, cmd) != 0) {
++		g_slc_rc = 1;
+ 		printf("mali: slc: ACPM did not answer on channel %u; SLC left off\n", SLC_ACPM_CHANNEL);
+ 		return;
+ 	}
+ 	if ((cmd[1] >> 16) != SLC_PT_VERSION_KNOWN) {
++		g_slc_rc = (int)cmd[1];
+ 		printf("mali: slc: ACPM FVP_PT version %u.%u is not the expected major %u; SLC left off\n", cmd[1] >> 16,
+ 		    cmd[1] & 0xffff, SLC_PT_VERSION_KNOWN);
+ 		return;
+@@ -1521,6 +1527,7 @@
+ 	cmd[2] = SLC_PT_ENABLE;
+ 	cmd[3] = 1;
+ 	if (akita_acpm_xfer(SLC_ACPM_CHANNEL, cmd) != 0 || (int)cmd[1] < 0) {
++		g_slc_rc = (int)cmd[1];
+ 		printf("mali: slc: PT_ENABLE refused (0x%x); SLC left off\n", cmd[1]);
+ 		return;
+ 	}
+@@ -1533,11 +1540,13 @@
+ 	cmd[2] = SLC_PT_MUTATE;
+ 	cmd[3] = SLC_GPU_SIZE_BITS;
+ 	if (akita_acpm_xfer(SLC_ACPM_CHANNEL, cmd) != 0 || (int)cmd[1] < 0) {
++		g_slc_rc = (int)cmd[1];
+ 		printf("mali: slc: PT_MUTATE (grow) refused (0x%x); SLC left off\n", cmd[1]);
+ 		return;
+ 	}
+ 
+ 	slc_pbha = (SLC_GPU_PBHA & PTE_PBHA_MASK) << PTE_PBHA_POS;
++	g_slc_ptid = ptid; g_slc_pbha = SLC_GPU_PBHA; g_slc_state = 1; g_slc_rc = 0;
+ 	printf("mali: slc: GPU partition enabled (ptid %d, PBHA %u); cached application pages go to the last-level cache\n",
+ 	    ptid, SLC_GPU_PBHA);
+ }
+--- a/xnu-gpu1a/bsd/dev/hakios.tegu_battery.c
++++ b/xnu-gpu1a/bsd/dev/hakios.tegu_battery.c
+@@ -135,6 +135,7 @@
+ 	*value = (uint8_t)(cmd[1] >> 8);
+ 	return 0;
+ }
++extern int zuma_mali_slc_status(int *ptid, unsigned *pbha, int *rc);
+ static void tegu_probe_once(void)
+ {
+ 	uint32_t f[9]; int fe[9]; int t[7]; int te[7]; uint32_t tans[7]; uint8_t c3 = 0xff, c5 = 0xff; int ce3, ce5; uint16_t raw[8];
+@@ -161,6 +162,7 @@
+ 		if (a == 0 && b == 0) raw[d] = (uint16_t)(lo | ((hi & 0x0f) << 8)); else { raw[d] = 0xffff; printf("tegu_probe: ntc_raw_err: %u=0x%x,0x%x\n", d, a, b); }
+ 	}
+ 	printf("tegu_probe: ntc_raw: 0=0x%03x 1=0x%03x 2=0x%03x 3=0x%03x 4=0x%03x 5=0x%03x 6=0x%03x 7=0x%03x\n", raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7]);
++	{ int pt = 0, rc = 0; unsigned pb = 0; int st = zuma_mali_slc_status(&pt, &pb, &rc); printf("tegu_probe: slc: state=%d ptid=%d pbha=%u rc=0x%x\n", st, pt, pb, (unsigned)rc); }
+ }
+ static bool zb_ready(void)
+ {
+@@ -267,35 +269,43 @@
+ 	}
+ }
+ static const unsigned dvfs_dom[7] = { 0, 1, 2, 3, 4, 8, 7 };
+-static const uint32_t dvfs_prof[3][7] = {
++static const uint32_t dvfs_prof[4][7] = {
+ 	{ 676000, 356000, 1098000, 1065000, 1164000, 160000, 150000 },
+ 	{ 1352000, 533000, 1548000, 1795000, 1999000, 659000, 521000 },
++	{ 1539000, 533000, 1696000, 1945000, 2294000, 749000, 649000 },
+ 	{ 1716000, 664000, 1849000, 2245000, 2499000, 900000, 723000 },
+ };
+ static uint64_t dvfs_elapsed_ms(uint64_t now, uint64_t last) { uint64_t ns; if (!last || now <= last) return ~(uint64_t)0; absolutetime_to_nanoseconds(now - last, &ns); return ns / 1000000ULL; }
+ static void dvfs_readback(const char *tag) { uint32_t v[9]; for (unsigned d=0; d<=8; d++) { uint32_t c[4]={d,0,1,0}; v[d]=akita_acpm_xfer(0,c)==0?c[1]:0; } printf("tegu_dvfs: %s: 0=%u 1=%u 2=%u 3=%u 4=%u 7=%u 8=%u\n",tag,v[0],v[1],v[2],v[3],v[4],v[7],v[8]); }
+ static int dvfs_write(unsigned d, uint32_t khz) { uint32_t c[4]={d,khz,0,0}; int rc=akita_acpm_xfer(0,c); printf("tegu_dvfs: set: d=%u khz=%u rc=0x%x ok=%d\n",d,khz,rc,rc==0); return rc; }
+ static void tegu_dvfs_thread(__unused void *p, __unused wait_result_t r) {
+-	int t[7], te[7]; uint32_t ans[7], before[9]; unsigned cap=2, cur=3, desired=0, down=0, maxt=0, fail=0, tcnt=0; uint64_t transitions=0, touch_hits=0, ms[3]={0,0,0}, hist1, hist2, last_change=0, prev_ns=mach_absolute_time(), stat_last=prev_ns, stat_sub_last, errors=0; bool prevtouch=false, seen_norm=false, seen_boost=false;
++	int t[7], te[7]; uint32_t ans[7], before[9]; unsigned cap=3, cur=4, desired=0, down=0, maxt=0, tmu_win=0, tmu_peak=0, fail=0, tcnt=0, dtick=0, cap_hits=0; uint64_t transitions=0, touch_hits=0, ms[4]={0,0,0,0}, hist1, hist2, last_change=0, cap_hold_until=0, prev_ns=mach_absolute_time(), stat_last=prev_ns, stat_sub_last, errors=0; bool prevtouch=false, seen1=false, seen2=false, seen3=false, slc_printed=false; uint32_t maxlvl=3; (void)PE_parse_boot_argn("tegu_max_lvl",&maxlvl,sizeof(maxlvl)); if(maxlvl>3)maxlvl=3;
+ 	dvfs_readback("before"); for(unsigned d=0;d<=8;d++){uint32_t c[4]={d,0,1,0};before[d]=akita_acpm_xfer(0,c)==0?c[1]:0;}
+-	tegu_boost_read_tmu(t,te,ans); printf("tegu_dvfs: tmu before: 0=%d 1=%d 2=%d 3=%d 4=%d 5=%d 6=%d\n",t[0],t[1],t[2],t[3],t[4],t[5],t[6]); maxt=0; for(unsigned d=0;d<7;d++){if(te[d]!=0||t[d]<=0||t[d]>=70){printf("tegu_dvfs: aborted (tmu)\n");return;}if((unsigned)t[d]>maxt)maxt=(unsigned)t[d];}
++	tegu_boost_read_tmu(t,te,ans); printf("tegu_dvfs: tmu before: 0=%d 1=%d 2=%d 3=%d 4=%d 5=%d 6=%d\n",t[0],t[1],t[2],t[3],t[4],t[5],t[6]); for(unsigned d=0;d<7;d++){if(te[d]!=0||t[d]<=0||t[d]>=70){printf("tegu_dvfs: aborted (tmu)\n");return;}if((unsigned)t[d]>maxt)maxt=(unsigned)t[d];} tmu_win=tmu_peak=maxt;
+ 	hist1=hist2=stat_sub_last=zuma_mali_submit_count();
+ 	for(;;){
+-		delay_for_interval(100,NSEC_PER_MSEC); uint64_t now=mach_absolute_time(), now_ns=0, dns=0, prevms=0; absolutetime_to_nanoseconds(now,&now_ns); absolutetime_to_nanoseconds(now-prev_ns,&dns); prevms=dns/1000000ULL; prev_ns=now;
++		delay_for_interval(100,NSEC_PER_MSEC); uint64_t now=mach_absolute_time(), now_ns=0, dns=0, prevms=0; absolutetime_to_nanoseconds(now,&now_ns); absolutetime_to_nanoseconds(now-prev_ns,&dns); prevms=dns/1000000ULL; prev_ns=now; dtick++;
+ 		uint64_t s=zuma_mali_submit_count(), d200=s>=hist2?s-hist2:0; hist2=hist1; hist1=s;
+ 		uint64_t ta=akita_touch_boost_last_abs(), tage=dvfs_elapsed_ms(now,ta), gage=dvfs_elapsed_ms(now,zuma_mali_last_submit_abs()); bool gpu=gage<=600, touch=s>0&&ta!=0&&tage<=1000; if(touch&&!prevtouch)touch_hits++; prevtouch=touch;
+-		unsigned target=(touch||d200>=8)?2:gpu?1:0; if(target>desired){desired=target;down=0;}else if(target<desired){if(++down>=3){desired=target;down=0;}}else down=0;
++		unsigned target=(d200>=24||(touch&&d200>=8))?3:(touch||d200>=10)?2:gpu?1:0;
+ 		if(++tcnt>=10){tcnt=0;tegu_boost_read_tmu(t,te,ans);bool ok=true;unsigned mx=0;for(unsigned d=0;d<7;d++){if(te[d]!=0||t[d]<=0||t[d]>=160){ok=false;break;}if((unsigned)t[d]>mx)mx=t[d];}
+ 			if(!ok){if(++fail>=3){printf("tegu_dvfs: ROLLBACK tmu read failures=%u\n",fail);for(int i=6;i>=0;i--)if(before[dvfs_dom[i]])dvfs_write(dvfs_dom[i],before[dvfs_dom[i]]);dvfs_readback("after rollback");return;}}
+-			else{fail=0;maxt=mx;if(mx>=80){printf("tegu_dvfs: ROLLBACK tmu_max=%u\n",mx);for(int i=6;i>=0;i--)if(before[dvfs_dom[i]])dvfs_write(dvfs_dom[i],before[dvfs_dom[i]]);dvfs_readback("after rollback");return;}if(mx>=74)cap=0;else if(mx>=68&&cap>1)cap=1;if(cap==0&&mx<=70)cap=2;else if(cap==1&&mx<=64)cap=2;}
++			else{fail=0;maxt=mx;if(mx>tmu_win)tmu_win=mx;if(mx>tmu_peak)tmu_peak=mx;if(mx>=80){printf("tegu_dvfs: ROLLBACK tmu_max=%u\n",mx);for(int i=6;i>=0;i--)if(before[dvfs_dom[i]])dvfs_write(dvfs_dom[i],before[dvfs_dom[i]]);dvfs_readback("after rollback");return;}
++				if(mx>=74){if(cap>0)cap_hits++;cap=0;cap_hold_until=now_ns+4000000000ULL;}else if(mx>=70&&cap>1){cap_hits++;cap=1;cap_hold_until=now_ns+3000000000ULL;}else if(mx>=66&&cap>2){cap_hits++;cap=2;cap_hold_until=now_ns+3000000000ULL;}
++				if(now_ns>=cap_hold_until){if(cap==0&&mx<=64){cap=1;cap_hits++;cap_hold_until=now_ns+2000000000ULL;}else if(cap==1&&mx<=62){cap=2;cap_hits++;cap_hold_until=now_ns+2000000000ULL;}else if(cap==2&&mx<=60){cap=3;cap_hits++;cap_hold_until=now_ns+2000000000ULL;}}
++			}
+ 		}
+-		uint32_t maxlvl=1; (void)PE_parse_boot_argn("tegu_max_lvl",&maxlvl,sizeof(maxlvl)); if(maxlvl>2)maxlvl=1; unsigned cap2=cap<maxlvl?cap:maxlvl; unsigned final=desired<cap2?desired:cap2; if(final!=cur && (cur==3 || now_ns-last_change>=1000000000ULL)){
+-			bool up=cur==3||final>cur; unsigned old=cur; cur=final; last_change=now_ns; transitions++; const char *why=(final<desired)?((cap<=maxlvl&&cap<desired)?"tmu_cap":"max_lvl"):(final==2?(touch?"touch":"gpu"):(final==1?"gpu":"idle")); printf("tegu_dvfs: [%u] change: from=%u to=%u cur=%u next=%u cap=%u max_lvl=%u reason=%s tmu_max=%u order=%s\n",final,old,final,old,final,cap,maxlvl,why,maxt,up?"up":"down");
++		unsigned next=cur; if(cur==4)next=0; else if(target>cur){down=0;if(now_ns-last_change>=500000000ULL)next=cur+1;}else if(target<cur){if(++down>=3&&now_ns-last_change>=1000000000ULL){next=target;down=0;}}else down=0;
++		unsigned lim=cap<maxlvl?cap:maxlvl, final=next<lim?next:lim;
++		if(final!=cur){
++			bool up=cur==4||final>cur; unsigned old=cur; const char *why=(final<next)?(cap<next?"tmu_cap":"max_lvl"):(cap<3&&final==cap&&final>old?"tmu_cap":(final==3?(touch?"touch":"gpu"):(final==2?(touch?"touch":"gpu"):(final==1?"gpu":"idle"))));
++			cur=final; last_change=now_ns; transitions++; printf("tegu_dvfs: [%u] change: from=%u to=%u cur=%u next=%u cap=%u max_lvl=%u reason=%s tmu_max=%u order=%s\n",final,old,final,old,final,cap,maxlvl,why,maxt,up?"up":"down");
+ 			for(unsigned j=0;j<7;j++){unsigned i=up?j:6-j;int rc=dvfs_write(dvfs_dom[i],dvfs_prof[final][i]);if(rc){if(++errors>=3){printf("tegu_dvfs: ROLLBACK write errors=%llu\n",errors);for(int k=6;k>=0;k--)if(before[dvfs_dom[k]])dvfs_write(dvfs_dom[k],before[dvfs_dom[k]]);dvfs_readback("after rollback");return;}}else errors=0;}
+-			if(final==1&&!seen_norm){seen_norm=true;dvfs_readback("after NORMAL");} if(final==2&&!seen_boost){seen_boost=true;dvfs_readback("after BOOST");}
++			if(final==1&&!seen1){seen1=true;dvfs_readback("after NORMAL");} if(final==2&&!seen2){seen2=true;dvfs_readback("after HIGH");} if(final==3&&!seen3){seen3=true;dvfs_readback("after BOOST");}
+ 		}
+-if(cur<3)ms[cur]+=prevms;
+-		if(now_ns-stat_last>=15000000000ULL){uint64_t sd=s-stat_sub_last;uint32_t f[7];static const unsigned fs[7]={0,1,2,3,4,7,8};stat_sub_last=s;stat_last=now_ns;for(unsigned z=0;z<7;z++){uint32_t c[4]={fs[z],0,1,0};f[z]=akita_acpm_xfer(0,c)==0?c[1]:0;}printf("tegu_dvfs: stats: tmu_max=%u cap=%u lvl=%u ms_idle=%llu ms_norm=%llu ms_boost=%llu transitions=%llu submits_delta=%llu touch_hits=%llu touch_age_ms=%llu gpu_age_ms=%llu submits_tot=%llu acpm_freq: 0=%u 1=%u 2=%u 3=%u 4=%u 7=%u 8=%u\n",maxt,cap,cur,ms[0],ms[1],ms[2],transitions,sd,touch_hits,tage,gage,s,f[0],f[1],f[2],f[3],f[4],f[5],f[6]);}
++		if(!slc_printed&&dtick>=150){int st,pt=0,rc=0;unsigned pb=0;st=zuma_mali_slc_status(&pt,&pb,&rc);printf("tegu_dvfs: slc: state=%d ptid=%d pbha=%u rc=0x%x\n",st,pt,pb,(unsigned)rc);slc_printed=true;}
++		if(cur<4)ms[cur]+=prevms;
++		if(now_ns-stat_last>=15000000000ULL){uint64_t sd=s-stat_sub_last;uint32_t f[7];static const unsigned fs[7]={0,1,2,3,4,7,8};stat_sub_last=s;stat_last=now_ns;for(unsigned z=0;z<7;z++){uint32_t c[4]={fs[z],0,1,0};f[z]=akita_acpm_xfer(0,c)==0?c[1]:0;}printf("tegu_dvfs: stats: tmu_now=%u tmu_win_max=%u tmu_peak_all=%u cap=%u lvl=%u ms_idle=%llu ms_norm=%llu ms_high=%llu ms_boost=%llu transitions=%llu cap_hits=%u submits_delta=%llu touch_hits=%llu touch_age_ms=%llu gpu_age_ms=%llu submits_tot=%llu acpm_freq: 0=%u 1=%u 2=%u 3=%u 4=%u 7=%u 8=%u\n",maxt,tmu_win,tmu_peak,cap,cur,ms[0],ms[1],ms[2],ms[3],transitions,cap_hits,sd,touch_hits,tage,gage,s,f[0],f[1],f[2],f[3],f[4],f[5],f[6]);tmu_win=maxt;}
+ 	}
+ }
+ static void tegu_start(__unused thread_call_param_t p0, __unused thread_call_param_t p1)

@@ -1,0 +1,102 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.tegu_battery.c
++++ b/xnu-gpu1a/bsd/dev/hakios.tegu_battery.c
+@@ -279,7 +279,7 @@
+ static void dvfs_readback(const char *tag) { uint32_t v[9]; for (unsigned d=0; d<=8; d++) { uint32_t c[4]={d,0,1,0}; v[d]=akita_acpm_xfer(0,c)==0?c[1]:0; } printf("tegu_dvfs: %s: 0=%u 1=%u 2=%u 3=%u 4=%u 7=%u 8=%u\n",tag,v[0],v[1],v[2],v[3],v[4],v[7],v[8]); }
+ static int dvfs_write(unsigned d, uint32_t khz) { uint32_t c[4]={d,khz,0,0}; int rc=akita_acpm_xfer(0,c); printf("tegu_dvfs: set: d=%u khz=%u rc=0x%x ok=%d\n",d,khz,rc,rc==0); return rc; }
+ static void tegu_dvfs_thread(__unused void *p, __unused wait_result_t r) {
+-	int t[7], te[7]; uint32_t ans[7], before[9]; unsigned cap=3, cur=4, desired=0, down=0, maxt=0, tmu_win=0, tmu_peak=0, fail=0, tcnt=0, dtick=0, cap_hits=0; uint64_t transitions=0, touch_hits=0, ms[4]={0,0,0,0}, hist1, hist2, last_change=0, cap_hold_until=0, prev_ns=mach_absolute_time(), stat_last=prev_ns, stat_sub_last, errors=0; bool prevtouch=false, seen1=false, seen2=false, seen3=false, slc_printed=false; uint32_t maxlvl=3; (void)PE_parse_boot_argn("tegu_max_lvl",&maxlvl,sizeof(maxlvl)); if(maxlvl>3)maxlvl=3;
++	int t[7], te[7]; uint32_t ans[7], before[9]; unsigned cap=3, cur=4, desired=0, down=0, maxt=0, tmu_win=0, tmu_peak=0, fail=0, tcnt=0, dtick=0, cap_hits=0, hot_hits=0, crit_streak=0; uint64_t transitions=0, touch_hits=0, ms[4]={0,0,0,0}, hist1, hist2, last_change=0, cap_hold_until=0, tmu_log_last=0, prev_ns=mach_absolute_time(), stat_last=prev_ns, stat_sub_last, errors=0; unsigned tmu_log_mx=0; bool prevtouch=false, seen1=false, seen2=false, seen3=false, slc_printed=false; uint32_t maxlvl=3; (void)PE_parse_boot_argn("tegu_max_lvl",&maxlvl,sizeof(maxlvl)); if(maxlvl>3)maxlvl=3;
+ 	dvfs_readback("before"); for(unsigned d=0;d<=8;d++){uint32_t c[4]={d,0,1,0};before[d]=akita_acpm_xfer(0,c)==0?c[1]:0;}
+ 	tegu_boost_read_tmu(t,te,ans); printf("tegu_dvfs: tmu before: 0=%d 1=%d 2=%d 3=%d 4=%d 5=%d 6=%d\n",t[0],t[1],t[2],t[3],t[4],t[5],t[6]); for(unsigned d=0;d<7;d++){if(te[d]!=0||t[d]<=0||t[d]>=70){printf("tegu_dvfs: aborted (tmu)\n");return;}if((unsigned)t[d]>maxt)maxt=(unsigned)t[d];} tmu_win=tmu_peak=maxt;
+ 	hist1=hist2=stat_sub_last=zuma_mali_submit_count();
+@@ -290,8 +290,26 @@
+ 		unsigned target=(d200>=24||(touch&&d200>=8))?3:(touch||d200>=10)?2:gpu?1:0;
+ 		if(++tcnt>=10){tcnt=0;tegu_boost_read_tmu(t,te,ans);bool ok=true;unsigned mx=0;for(unsigned d=0;d<7;d++){if(te[d]!=0||t[d]<=0||t[d]>=160){ok=false;break;}if((unsigned)t[d]>mx)mx=t[d];}
+ 			if(!ok){if(++fail>=3){printf("tegu_dvfs: ROLLBACK tmu read failures=%u\n",fail);for(int i=6;i>=0;i--)if(before[dvfs_dom[i]])dvfs_write(dvfs_dom[i],before[dvfs_dom[i]]);dvfs_readback("after rollback");return;}}
+-			else{fail=0;maxt=mx;if(mx>tmu_win)tmu_win=mx;if(mx>tmu_peak)tmu_peak=mx;if(mx>=80){printf("tegu_dvfs: ROLLBACK tmu_max=%u\n",mx);for(int i=6;i>=0;i--)if(before[dvfs_dom[i]])dvfs_write(dvfs_dom[i],before[dvfs_dom[i]]);dvfs_readback("after rollback");return;}
+-				if(mx>=74){if(cap>0)cap_hits++;cap=0;cap_hold_until=now_ns+4000000000ULL;}else if(mx>=70&&cap>1){cap_hits++;cap=1;cap_hold_until=now_ns+3000000000ULL;}else if(mx>=66&&cap>2){cap_hits++;cap=2;cap_hold_until=now_ns+3000000000ULL;}
++			else {
++				fail=0; maxt=mx;
++				if(mx>tmu_win)tmu_win=mx;
++				if(mx>tmu_peak)tmu_peak=mx;
++				if(mx>=84)crit_streak++; else crit_streak=0;
++				if(mx>=74&&(tmu_log_last==0||now_ns-tmu_log_last>=2000000000ULL||mx>tmu_log_mx)){
++					printf("tegu_dvfs: tmu_mx=%u crit_streak=%u tmu0=%d tmu1=%d tmu2=%d tmu3=%d tmu4=%d tmu5=%d tmu6=%d\n",mx,crit_streak,t[0],t[1],t[2],t[3],t[4],t[5],t[6]);
++					tmu_log_last=now_ns; tmu_log_mx=mx;
++				}
++				if(mx>=90||crit_streak>=3){
++					printf("tegu_dvfs: ROLLBACK tmu_max=%u crit_streak=%u hot_hits=%u\n",mx,crit_streak,hot_hits);
++					for(int i=6;i>=0;i--)if(before[dvfs_dom[i]])dvfs_write(dvfs_dom[i],before[dvfs_dom[i]]);
++					dvfs_readback("after rollback");
++					return;
++				}
++				if(mx>=80){
++					if(cap>0)cap_hits++;
++					hot_hits++; cap=0; cap_hold_until=now_ns+6000000000ULL;
++					printf("tegu_dvfs: tmu_hot mx=%u crit_streak=%u hot_hits=%u cap=%u\n",mx,crit_streak,hot_hits,cap);
++				}else if(mx>=74){if(cap>0)cap_hits++;cap=0;cap_hold_until=now_ns+4000000000ULL;}else if(mx>=70&&cap>1){cap_hits++;cap=1;cap_hold_until=now_ns+3000000000ULL;}else if(mx>=66&&cap>2){cap_hits++;cap=2;cap_hold_until=now_ns+3000000000ULL;}
+ 				if(now_ns>=cap_hold_until){if(cap==0&&mx<=64){cap=1;cap_hits++;cap_hold_until=now_ns+2000000000ULL;}else if(cap==1&&mx<=62){cap=2;cap_hits++;cap_hold_until=now_ns+2000000000ULL;}else if(cap==2&&mx<=60){cap=3;cap_hits++;cap_hold_until=now_ns+2000000000ULL;}}
+ 			}
+ 		}
+@@ -305,7 +323,7 @@
+ 		}
+ 		if(!slc_printed&&dtick>=150){int st,pt=0,rc=0;unsigned pb=0;st=zuma_mali_slc_status(&pt,&pb,&rc);printf("tegu_dvfs: slc: state=%d ptid=%d pbha=%u rc=0x%x\n",st,pt,pb,(unsigned)rc);slc_printed=true;}
+ 		if(cur<4)ms[cur]+=prevms;
+-		if(now_ns-stat_last>=15000000000ULL){uint64_t sd=s-stat_sub_last;uint32_t f[7];static const unsigned fs[7]={0,1,2,3,4,7,8};stat_sub_last=s;stat_last=now_ns;for(unsigned z=0;z<7;z++){uint32_t c[4]={fs[z],0,1,0};f[z]=akita_acpm_xfer(0,c)==0?c[1]:0;}printf("tegu_dvfs: stats: tmu_now=%u tmu_win_max=%u tmu_peak_all=%u cap=%u lvl=%u ms_idle=%llu ms_norm=%llu ms_high=%llu ms_boost=%llu transitions=%llu cap_hits=%u submits_delta=%llu touch_hits=%llu touch_age_ms=%llu gpu_age_ms=%llu submits_tot=%llu acpm_freq: 0=%u 1=%u 2=%u 3=%u 4=%u 7=%u 8=%u\n",maxt,tmu_win,tmu_peak,cap,cur,ms[0],ms[1],ms[2],ms[3],transitions,cap_hits,sd,touch_hits,tage,gage,s,f[0],f[1],f[2],f[3],f[4],f[5],f[6]);tmu_win=maxt;}
++		if(now_ns-stat_last>=15000000000ULL){uint64_t sd=s-stat_sub_last;uint32_t f[7];static const unsigned fs[7]={0,1,2,3,4,7,8};stat_sub_last=s;stat_last=now_ns;for(unsigned z=0;z<7;z++){uint32_t c[4]={fs[z],0,1,0};f[z]=akita_acpm_xfer(0,c)==0?c[1]:0;}printf("tegu_dvfs: stats: tmu_now=%u tmu_win_max=%u tmu_peak_all=%u cap=%u lvl=%u ms_idle=%llu ms_norm=%llu ms_high=%llu ms_boost=%llu transitions=%llu cap_hits=%u hot_hits=%u submits_delta=%llu touch_hits=%llu touch_age_ms=%llu gpu_age_ms=%llu submits_tot=%llu acpm_freq: 0=%u 1=%u 2=%u 3=%u 4=%u 7=%u 8=%u\n",maxt,tmu_win,tmu_peak,cap,cur,ms[0],ms[1],ms[2],ms[3],transitions,cap_hits,hot_hits,sd,touch_hits,tage,gage,s,f[0],f[1],f[2],f[3],f[4],f[5],f[6]);tmu_win=maxt;}
+ 	}
+ }
+ static void tegu_start(__unused thread_call_param_t p0, __unused thread_call_param_t p1)
+--- a/xnu-gpu1a/bsd/dev/hakios.akita_bt.c
++++ b/xnu-gpu1a/bsd/dev/hakios.akita_bt.c
+@@ -580,6 +580,31 @@
+ 	.wifi_address = akita_bt_wifi_address,
+ };
+ 
++/* bt_probe=1 with bt off: OPT-IN, READ-ONLY probe. ml_io_map and rd() only: no wr(), no pin_set(). */
++static void
++akita_bt_probe_thread(__unused void *arg, __unused wait_result_t wr_)
++{
++	vm_offset_t p_cmu, p_sysreg, p_uart, p_gpa5;
++
++	printf("akita bt: probe read-only (bt_probe=1; bt off; no writes)\n");
++	p_cmu = ml_io_map(CMU_APM_PHYS, 0x4000);
++	if (p_cmu) printf("akita bt: probe CMU_APM 0x20f4=0x%08x 0x20f8=0x%08x 0x2148=0x%08x\n", rd(p_cmu + CMU_GATE_IPCLK), rd(p_cmu + CMU_GATE_PCLK), rd(p_cmu + CMU_GATE_RSTNSYNC)); else printf("akita bt: probe CMU_APM map failed\n");
++	p_sysreg = ml_io_map(SYSREG_APM_PHYS, 0x1000);
++	if (p_sysreg) printf("akita bt: probe SYSREG_APM 0x4e4=0x%08x\n", rd(p_sysreg + SYSREG_USI_MODE)); else printf("akita bt: probe SYSREG_APM map failed\n");
++	p_uart = ml_io_map(UART_PHYS, 0x1000);
++	if (p_uart) printf("akita bt: probe UART18 0x00=0x%08x 0x04=0x%08x 0x08=0x%08x 0x0c=0x%08x 0xc4=0x%08x 0xc8=0x%08x\n", rd(p_uart + ULCON), rd(p_uart + UCON), rd(p_uart + UFCON), rd(p_uart + UMCON), rd(p_uart + USI_CON), rd(p_uart + USI_OPTION)); else printf("akita bt: probe UART18 map failed\n");
++	p_gpa5 = ml_io_map(0x154e0000ULL, 0x1000);
++	if (p_gpa5) printf("akita bt: probe GPA5 0x00=0x%08x 0x04=0x%08x 0x08=0x%08x\n", rd(p_gpa5 + 0x00), rd(p_gpa5 + 0x04), rd(p_gpa5 + 0x08)); else printf("akita bt: probe GPA5 map failed\n");
++}
++
++static void
++akita_bt_probe_start(__unused thread_call_param_t p0, __unused thread_call_param_t p1)
++{
++	thread_t thread;
++
++	if (kernel_thread_start(akita_bt_probe_thread, NULL, &thread) == KERN_SUCCESS) thread_deallocate(thread);
++}
++
+ /* bt=1: a look -- the chip on, its firmware loaded, its name said. bt=2: the controller given to iOS (hakios.bthost.c) */
+ static void
+ akita_bt_thread(__unused void *arg, __unused wait_result_t wr_)
+@@ -635,10 +660,17 @@
+ akita_bt_init(void)
+ {
+ 	static thread_call_t start;
+-	uint32_t mode = 0;
++	uint32_t mode = 0, probe = 0;
+ 	uint64_t deadline;
+ 
++	if (!PE_parse_boot_argn("bt_probe", &probe, sizeof(probe))) probe = 0;
+ 	if (!PE_parse_boot_argn("bt", &mode, sizeof(mode)) || mode == 0) {
++		if (probe != 0) {
++			static thread_call_t probe_start;
++			probe_start = thread_call_allocate(akita_bt_probe_start, NULL);
++			clock_interval_to_deadline(15, NSEC_PER_SEC, &deadline);
++			thread_call_enter_delayed(probe_start, deadline);
++		}
+ 		return;
+ 	}
+ 	cmu = ml_io_map(CMU_APM_PHYS, 0x4000);

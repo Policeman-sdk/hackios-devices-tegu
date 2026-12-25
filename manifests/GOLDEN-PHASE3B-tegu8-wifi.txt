@@ -1,0 +1,25 @@
+GOLDEN PHASE 3B — tegu8 wifi8 — HakiOS tegu (Pixel 9a)
+frozen 2026-12-24; kernel tegu8 ce870227; no rebuild; Git untouched
+
+## Artefatti e log verificati
+ce870227429ab6d0300560fb411c79b4f9049056a55fe207eb52d619111426fe  <build-root>/hakios-kernel-tegu8
+6974b511658e90beb2eb440f793d7d440991747fb8be77496d8ec1cbde480b34  <build-root>/tegu8-thermal-btprobe.patch
+3caf99a9264d4bc70301ae94276ebce734d9c16999214dcdeddb58367cdd3a22  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-tegu8-wifi8-wp7370f
+c3dce1e3f2ab0944bd2339218bf7f8c5521cd05c893e00ade7321a331c068cc3  <artifacts-root>/live-tegu8-wifi8-wp7370f-port1.txt
+ac1925e85455ce3126ef00e1892079d5a7b920789ea66d3e2fae479db9874be3  <artifacts-root>/live-tegu8-wifi8-wp7370f-port5-k.txt
+043493768ff0e35d1afb959a19b3e0f49b2247a0431dc207d1c080f27dbf7a80  <artifacts-root>/pstore-tegu8-wifi8-wp7370f.txt
+
+## Riferimenti golden precedenti
+91f33201a1282c363009d35f070009c06c33d146d5504053600c8786b1a22dd9  <build-root>/GOLDEN-PHASE1-wp7370f.txt
+52a8cd8a50e23054a04016e6baaba6cd6eaf42f310f5f5c4738106369af80f43  <build-root>/GOLDEN-PHASE2-tegu4.txt
+5544b63b0e0315807d33a54c457b793da71ccc2f7eab7a9c80e1ba54fa529673  <build-root>/GOLDEN-PHASE2B-tegu5-slc.txt
+55f3453295a76e6073ac67e4cd1befc253c1fa43e97ed48074a6160fe909bcf6  <build-root>/GOLDEN-PHASE3A-tegu7-wifi.txt
+
+## Esiti tegu8-wifi8 (24/12/2026)
+ROLLBACK=0; tmu_peak_all=74; unico tmu_mx=74 con tmu0=74 e tmu1..6 48..62; SLC PBHA=5 attiva; panic=0.
+RX en0 715630732 byte (715.63 MB), drop IN 0; con wifi_txmax=16 drop OUT=6137/62127, peggiorativo vs 451/27374 senza cap: sconsigliato.
+G commit-to-complete mean22865 us max136 ms (n428); vkpipe n222 failed0 max168 ms; picco frames 17 fps.
+Safari MobileSafari pid358 parte; Invalid XPCService dictionary (MediaConversionService/photo XPC, vedi log) e WebContent=0; 0 crash/jetsam/deny Safari.
+corewifi-xpc assente; wifid non caricabile su questo hardware; en0 funziona sotto con traffico reale.
+Prossimo: bt_probe=1 isolato, zero scritture, bt=1 resta OFF; leggere solo CMU_APM/SYSREG/UART18/GPA5.
+Nota: la UI Wi-Fi di HakiOS resta OFF mentre en0 lavora; non riavviare con wifi_txmax=16.

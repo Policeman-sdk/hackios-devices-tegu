@@ -1,0 +1,27 @@
+GOLDEN PHASE 3C — tegu10 BT firmware up — HakiOS tegu (Pixel 9a)
+frozen 2026-12-25; kernel tegu10 0187087c; no rebuild; Git untouched
+
+## Artefatti e log verificati
+0187087c32abac641fff4d17cf3c465fb09bac0b1a48ae18e194ae91f8ad3788  <build-root>/hakios-kernel-tegu10
+360458dc581691feb8e9f814998bc98fbb62c6a1f6dde23aace8c3f26cfcfd94  <build-root>/tegu9-bt-gpa5.patch
+24a8a20337a6bccd22e844e508c16982567fc8074eb137860d1eb042e94dd50d  <build-root>/tegu10-bt-gpp24.patch
+f5580784e79608fb4772b0bce9f60d86af89211c1fcdf69b608dd396241f3f0b  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-tegu10-bt1-wp7370f
+5759bde60ecd78beec9075a65c7f5ebac02cfd0794b53c407bd326406df0bd2f  <artifacts-root>/live-tegu10-bt1-wp7370f-port1.txt
+a51f8b29944e236f4ca1b88a7b0ae20c7ced9db6b8b8d6e3cce9a1c8508d7ef4  <artifacts-root>/live-tegu10-bt1-wp7370f-port5-k.txt
+06dba4eb1c94524ac51c6c9d207270eb08655d51e615bdb6ec5b43abbcc0aa14  <artifacts-root>/pstore-tegu10-bt1-wp7370f.txt
+
+## Riferimenti golden precedenti
+91f33201a1282c363009d35f070009c06c33d146d5504053600c8786b1a22dd9  <build-root>/GOLDEN-PHASE1-wp7370f.txt
+52a8cd8a50e23054a04016e6baaba6cd6eaf42f310f5f5c4738106369af80f43  <build-root>/GOLDEN-PHASE2-tegu4.txt
+5544b63b0e0315807d33a54c457b793da71ccc2f7eab7a9c80e1ba54fa529673  <build-root>/GOLDEN-PHASE2B-tegu5-slc.txt
+55f3453295a76e6073ac67e4cd1befc253c1fa43e97ed48074a6160fe909bcf6  <build-root>/GOLDEN-PHASE3A-tegu7-wifi.txt
+30cea3098f2f8aa9efefa23365bc5d116e834cf4db5d8c49f2df4a6c174f1f81  <build-root>/GOLDEN-PHASE3B-tegu8-wifi.txt
+
+## Esiti tegu10-bt1
+CMU_APM gates 0x200000 -> 0x300000; SYSREG_APM 0x4e4=1; gpp24 con 0x1000; CTS given.
+HCI_Reset and Read_Chip_Id OK; baud 4000000; fw/BCM controller firmware 628090/628097 B in 6989 ms; Launch_RAM OK.
+Controller name: BCM4383A3 REL M25 TG4 BR:0000 FW:c824b46da7 CFG:eb100ab524 [Baseline: 1361]; firmware runs.
+BT at ~70 s; no reset/SError; panic=0. GPP24 function1 is required; GPP24 function0 in tegu9 broke TX/CTS.
+GPA3-0/1 belongs to s5910_bb bitbang SPMI, do not touch. Android ttySAC18 at 0x155d0000, UART clock 200000000 Hz.
+GPA5-6 is bt-host-wake function15 pud1. UI absent with pristine baseline: inject.conf 294 B vs 483 B tegu5 golden-temp root.
+No wifi/pcie in this run; hardware radio coexistence still untested here.

@@ -1,0 +1,18 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.akita_bcm.c
++++ b/xnu-gpu1a/bsd/dev/hakios.akita_bcm.c
+@@ -4694,9 +4694,12 @@
+ 
+ 		PE_parse_boot_argn("wifi_4398", &try_4398, sizeof(try_4398));
+ 		if (!try_4398) {
+-			printf("akita wifi: the Pixel 8's BCM4398 is not ported yet (the steps are the BCM4383's): wifi=%u not run; "
+-			    "wifi_4398=1 tries them anyway\n", steps);
+-			return;
++			volatile uint8_t *slc_bar0 = (volatile uint8_t *)ml_io_map(akita_pcie_bar(0), 0x4000);
++			if (slc_bar0 && (rd(slc_bar0, 0) & 0xffffu) == 0x4398u) {
++				printf("akita wifi: the Pixel 8's BCM4398 is not ported yet (the steps are the BCM4383's): wifi=%u not run; "
++				    "wifi_4398=1 tries them anyway\n", steps);
++				return;
++			}
+ 		}
+ 	}
+ 	if (wl_lock == NULL) {                  /* (made already when en0 came at the start) */

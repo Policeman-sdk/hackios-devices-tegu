@@ -1,0 +1,103 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.tegu_battery.c
++++ b/xnu-gpu1a/bsd/dev/hakios.tegu_battery.c
+@@ -187,10 +187,10 @@
+ 	lck_mtx_unlock(&zb_lock);
+ 	if (e != 0) return e;
+ 	current_ua = (int32_t)(int16_t)v[8] * 1562 / ZB_RSENSE_MOHM;
+-	pct = (int32_t)v[1] * 100 / 256; if (pct < 0) pct = 0; if (pct > 10000) pct = 10000;
++	pct = (int32_t)v[3] * 100 / 256; if (pct < 0) pct = 0; if (pct > 10000) pct = 10000;
+ 	memset(&b, 0, sizeof(b)); b.size = sizeof(b);
+ 	b.percent_hundredths = pct;
+-	b.voltage_uv = (int32_t)((uint32_t)v[6] * 78125u / 1000u);
++	b.voltage_uv = (int32_t)((uint64_t)v[6] * 78125ULL / 1000ULL);
+ 	b.current_ua = current_ua;
+ 	b.temperature_hundredths = (int32_t)(int16_t)v[7] * 100 / 256;
+ 	b.present = 1;
+@@ -211,25 +211,59 @@
+ 	tick++;
+ 	return 0;
+ }
+-static bool tegu_probe_enabled, tegu_batt_enabled;
++static bool tegu_probe_enabled, tegu_batt_enabled, tegu_boost_enabled;
++static uint32_t boost_before[9]; static bool boost_started; static boolean_t boost_raised;
++static void tegu_boost_read_tmu(int t[7], int te[7], uint32_t ans[7]) {
++	for (unsigned d = 0; d < 7; d++) { uint32_t cmd[4] = { 0, 0x02u | (d << 16), 0, 0 }; te[d] = akita_acpm_xfer(9, cmd); ans[d] = cmd[1]; t[d] = te[d] == 0 && (cmd[1] & 0xffffu) == 0x02u && ((cmd[1] >> 16) & 0xffu) == d ? (int)(cmd[1] >> 24) : -1; }
++}
++static void tegu_boost_freqs(const char *tag) {
++	uint32_t v[9];
++	for (unsigned d = 0; d <= 8; d++) { uint32_t cmd[4] = { d, 0, 1, 0 }; v[d] = akita_acpm_xfer(0, cmd) == 0 ? cmd[1] : 0; }
++	printf("tegu_boost: %s: 0=%u 1=%u 2=%u 3=%u 4=%u 5=%u 6=%u 7=%u 8=%u\n", tag, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]);
++}
++static int boost_set(unsigned d, uint32_t khz) { uint32_t cmd[4] = { d, khz, 0, 0 }; int e = akita_acpm_xfer(0, cmd); printf("tegu_boost: set: d=%u khz=%u rc=0x%x ok=%d\n", d, khz, e, e == 0); return e; }
++static void tegu_boost_rollback(const char *why) {
++	static const unsigned ds[7] = { 0, 1, 2, 3, 4, 8, 7 };
++	printf("tegu_boost: ROLLBACK (%s)\n", why);
++	for (unsigned i = 0; i < 7; i++) if (boost_before[ds[i]] && boost_set(ds[i], boost_before[ds[i]]) != 0) printf("tegu_boost: rollback set failed d=%u\n", ds[i]);
++	boost_raised = false; boost_started = false;
++	tegu_boost_freqs("after rollback");
++}
++static void tegu_boost_thread(__unused void *p, __unused wait_result_t r) {
++	int t[7], te[7]; uint32_t ans[7]; uint32_t max = 0; unsigned failures = 0, n = 0;
++	tegu_boost_freqs("before"); tegu_boost_read_tmu(t, te, ans);
++	printf("tegu_boost: tmu before: 0=%d 1=%d 2=%d 3=%d 4=%d 5=%d 6=%d\n", t[0], t[1], t[2], t[3], t[4], t[5], t[6]);
++	for (unsigned d = 0; d <= 8; d++) { uint32_t cmd[4] = { d, 0, 1, 0 }; boost_before[d] = akita_acpm_xfer(0, cmd) == 0 ? cmd[1] : 0; }
++	for (unsigned d = 0; d < 7; d++) if (te[d] != 0 || t[d] <= 0 || t[d] >= 70) { printf("tegu_boost: aborted (tmu)\n"); return; }
++	boost_raised = TRUE;
++	static const unsigned ds[7] = { 0, 1, 2, 3, 4, 8, 7 };
++	static const uint32_t hz[7] = { 1352000, 533000, 1548000, 1795000, 1999000, 659000, 521000 };
++	for (unsigned i = 0; i < 7; i++) (void)boost_set(ds[i], hz[i]);
++	tegu_boost_freqs("after");
++	for (;;) {
++		delay_for_interval(2000, NSEC_PER_MSEC);
++		tegu_boost_read_tmu(t, te, ans); n++; bool all = true; max = 0;
++		for (unsigned d = 0; d < 7; d++) { if (te[d] != 0 || t[d] <= 0 || t[d] >= 160) { all = false; break; } if ((uint32_t)t[d] > max) max = (uint32_t)t[d]; }
++		if (!all) { failures++; if (failures >= 3) { tegu_boost_rollback("tmu read failures"); return; } }
++		else { failures = 0; if (max >= 75) { tegu_boost_rollback("tmu max >= 75"); return; } }
++		if (all && (n % 10) == 0) {
++			uint32_t f[8]; static const unsigned fs[8] = { 0, 1, 2, 3, 4, 7, 8 };
++			for (unsigned i = 0; i < 8; i++) { uint32_t cmd[4] = { fs[i], 0, 1, 0 }; f[i] = akita_acpm_xfer(0, cmd) == 0 ? cmd[1] : 0; }
++			printf("tegu_boost: tick: tmu max=%u acpm_freq: 0=%u 1=%u 2=%u 3=%u 4=%u 7=%u 8=%u\n", max, f[0], f[1], f[2], f[3], f[4], f[5], f[6]);
++		}
++	}
++}
+ static void tegu_thread(__unused void *p, __unused wait_result_t r)
+ {
+-	bool probe = tegu_probe_enabled, batt = tegu_batt_enabled;
+-	unsigned errors = 0;
++	bool probe = tegu_probe_enabled, batt = tegu_batt_enabled; unsigned errors = 0;
+ 	if (probe) tegu_probe_once();
++	if (tegu_boost_enabled) { thread_t bt; if (kernel_thread_start(tegu_boost_thread, NULL, &bt) == KERN_SUCCESS) thread_deallocate(bt); else printf("tegu_boost: no thread\n"); }
+ 	if (batt && !zb_ready()) batt = false;
+ 	if (!batt) return;
+ 	for (;;) {
+ 		int reg; int e = tegu_sample(&reg);
+-		if (e == 0) {
+-			if (errors >= 3) printf("tegu_batt: recovered after %u errors; normal 5s polling\n", errors);
+-			errors = 0; delay_for_interval(5000, NSEC_PER_MSEC);
+-		} else {
+-			errors++;
+-			if (errors == 3) printf("tegu_batt: error reg=0x%02x code=0x%x after %u errors; retry every 30s\n", reg, e, errors);
+-			else if (errors > 3) printf("tegu_batt: retry failed reg=0x%02x code=0x%x failures=%u reads=%llu resets=%llu\n", reg, e, errors, zb_reads, zb_resets);
+-			delay_for_interval(errors >= 3 ? 30000 : 5000, NSEC_PER_MSEC);
+-		}
++		if (e == 0) { if (errors >= 3) printf("tegu_batt: recovered after %u errors; normal 5s polling\n", errors); errors = 0; delay_for_interval(5000, NSEC_PER_MSEC); }
++		else { errors++; if (errors == 3) printf("tegu_batt: error reg=0x%02x code=0x%x after %u errors; retry every 30s\n", reg, e, errors); else if (errors > 3) printf("tegu_batt: retry failed reg=0x%02x code=0x%x failures=%u reads=%llu resets=%llu\n", reg, e, errors, zb_reads, zb_resets); delay_for_interval(errors >= 3 ? 30000 : 5000, NSEC_PER_MSEC); }
+ 	}
+ }
+ static void tegu_start(__unused thread_call_param_t p0, __unused thread_call_param_t p1)
+@@ -241,11 +275,12 @@
+ __startup_func
+ static void tegu_battery_init(void)
+ {
+-	uint32_t p = 0, b = 0; uint64_t deadline; static thread_call_t start;
++	uint32_t p = 0, b = 0, u = 0; uint64_t deadline; static thread_call_t start;
+ 	if (!PE_parse_boot_argn("tegu_probe", &p, sizeof(p))) p = 0;
+ 	if (!PE_parse_boot_argn("zbatt", &b, sizeof(b))) b = 0;
+-	if (!p && !b) return;
+-	tegu_probe_enabled = p != 0; tegu_batt_enabled = b != 0;
++	if (!PE_parse_boot_argn("tegu_boost", &u, sizeof(u))) u = 0;
++	if (!p && !b && !u) return;
++	tegu_probe_enabled = p != 0; tegu_batt_enabled = b != 0; tegu_boost_enabled = u != 0;
+ 	start = thread_call_allocate(tegu_start, NULL);
+ 	clock_interval_to_deadline(10, NSEC_PER_SEC, &deadline);
+ 	thread_call_enter_delayed(start, deadline);

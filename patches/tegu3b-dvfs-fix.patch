@@ -1,0 +1,42 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.tegu_battery.c
++++ b/xnu-gpu1a/bsd/dev/hakios.tegu_battery.c
+@@ -197,7 +197,7 @@
+ 	b.voltage_uv = (int32_t)((uint64_t)v[6] * 78125ULL / 1000ULL); b.current_ua = current_ua;
+ 	b.temperature_hundredths = (int32_t)(int16_t)v[7] * 100 / 256; b.present = 1;
+ 	b.external = te == 0 ? vbus : current_ua > 20000;
+-	if (b.external) b.status = current_ua > 20000 ? 1 : pct >= 9900 ? 4 : 3; else b.status = 2;
++	if (b.external) b.status = current_ua > 20000 ? 1 : pct >= 9800 ? 4 : 3; else b.status = 2;
+ 	b.full_uah = (int32_t)v[4] * 5000 / ZB_RSENSE_MOHM; b.design_uah = (int32_t)v[5] * 5000 / ZB_RSENSE_MOHM;
+ 	b.charge_uah = (int32_t)((int64_t)b.full_uah * v[3] / 25600); hakios_battery_report(&b);
+ 	changed = pct != lastpct || b.status != laststatus || b.external != lastexternal; lastpct = pct; laststatus = b.status; lastexternal = b.external;
+@@ -278,24 +278,24 @@
+ static void tegu_dvfs_thread(__unused void *p, __unused wait_result_t r) {
+ 	int t[7], te[7]; uint32_t ans[7], before[9]; unsigned cap=2, cur=3, desired=0, down=0, maxt=0, fail=0, tcnt=0; uint64_t transitions=0, touch_hits=0, ms[3]={0,0,0}, hist1, hist2, last_change=0, prev_ns=mach_absolute_time(), stat_last=prev_ns, stat_sub_last, errors=0; bool prevtouch=false, seen_norm=false, seen_boost=false;
+ 	dvfs_readback("before"); for(unsigned d=0;d<=8;d++){uint32_t c[4]={d,0,1,0};before[d]=akita_acpm_xfer(0,c)==0?c[1]:0;}
+-	tegu_boost_read_tmu(t,te,ans); printf("tegu_dvfs: tmu before: 0=%d 1=%d 2=%d 3=%d 4=%d 5=%d 6=%d\n",t[0],t[1],t[2],t[3],t[4],t[5],t[6]); for(unsigned d=0;d<7;d++) if(te[d]!=0||t[d]<=0||t[d]>=70){printf("tegu_dvfs: aborted (tmu)\n");return;}
++	tegu_boost_read_tmu(t,te,ans); printf("tegu_dvfs: tmu before: 0=%d 1=%d 2=%d 3=%d 4=%d 5=%d 6=%d\n",t[0],t[1],t[2],t[3],t[4],t[5],t[6]); maxt=0; for(unsigned d=0;d<7;d++){if(te[d]!=0||t[d]<=0||t[d]>=70){printf("tegu_dvfs: aborted (tmu)\n");return;}if((unsigned)t[d]>maxt)maxt=(unsigned)t[d];}
+ 	hist1=hist2=stat_sub_last=zuma_mali_submit_count();
+ 	for(;;){
+-		delay_for_interval(100,NSEC_PER_MSEC); uint64_t now=mach_absolute_time(), ns=0; absolutetime_to_nanoseconds(now,&ns); absolutetime_to_nanoseconds(prev_ns,&ns); uint64_t prevms=0; absolutetime_to_nanoseconds(now-prev_ns,&ns); prevms=ns/1000000ULL; prev_ns=now;
++		delay_for_interval(100,NSEC_PER_MSEC); uint64_t now=mach_absolute_time(), now_ns=0, dns=0, prevms=0; absolutetime_to_nanoseconds(now,&now_ns); absolutetime_to_nanoseconds(now-prev_ns,&dns); prevms=dns/1000000ULL; prev_ns=now;
+ 		uint64_t s=zuma_mali_submit_count(), d200=s>=hist2?s-hist2:0; hist2=hist1; hist1=s;
+-		bool gpu=dvfs_elapsed_ms(now,zuma_mali_last_submit_abs())<=600, touch=dvfs_elapsed_ms(now,akita_touch_boost_last_abs())<=1000; if(touch&&!prevtouch)touch_hits++; prevtouch=touch;
++		uint64_t ta=akita_touch_boost_last_abs(), tage=dvfs_elapsed_ms(now,ta), gage=dvfs_elapsed_ms(now,zuma_mali_last_submit_abs()); bool gpu=gage<=600, touch=s>0&&ta!=0&&tage<=1000; if(touch&&!prevtouch)touch_hits++; prevtouch=touch;
+ 		unsigned target=(touch||d200>=8)?2:gpu?1:0; if(target>desired){desired=target;down=0;}else if(target<desired){if(++down>=3){desired=target;down=0;}}else down=0;
+ 		if(++tcnt>=10){tcnt=0;tegu_boost_read_tmu(t,te,ans);bool ok=true;unsigned mx=0;for(unsigned d=0;d<7;d++){if(te[d]!=0||t[d]<=0||t[d]>=160){ok=false;break;}if((unsigned)t[d]>mx)mx=t[d];}
+ 			if(!ok){if(++fail>=3){printf("tegu_dvfs: ROLLBACK tmu read failures=%u\n",fail);for(int i=6;i>=0;i--)if(before[dvfs_dom[i]])dvfs_write(dvfs_dom[i],before[dvfs_dom[i]]);dvfs_readback("after rollback");return;}}
+ 			else{fail=0;maxt=mx;if(mx>=80){printf("tegu_dvfs: ROLLBACK tmu_max=%u\n",mx);for(int i=6;i>=0;i--)if(before[dvfs_dom[i]])dvfs_write(dvfs_dom[i],before[dvfs_dom[i]]);dvfs_readback("after rollback");return;}if(mx>=74)cap=0;else if(mx>=68&&cap>1)cap=1;if(cap==0&&mx<=70)cap=2;else if(cap==1&&mx<=64)cap=2;}
+ 		}
+-		unsigned final=desired<cap?desired:cap; if(final!=cur && (cur==3 || ns-last_change>=1000000000ULL)){
+-			bool up=cur==3||final>cur; unsigned old=cur; cur=final; last_change=ns; transitions++; printf("tegu_dvfs: change: from=%u to=%u cap=%u order=%s\n",old,final,cap,up?"up":"down");
++		uint32_t maxlvl=1; (void)PE_parse_boot_argn("tegu_max_lvl",&maxlvl,sizeof(maxlvl)); if(maxlvl>2)maxlvl=1; unsigned cap2=cap<maxlvl?cap:maxlvl; unsigned final=desired<cap2?desired:cap2; if(final!=cur && (cur==3 || now_ns-last_change>=1000000000ULL)){
++			bool up=cur==3||final>cur; unsigned old=cur; cur=final; last_change=now_ns; transitions++; const char *why=(final<desired)?((cap<=maxlvl&&cap<desired)?"tmu_cap":"max_lvl"):(final==2?(touch?"touch":"gpu"):(final==1?"gpu":"idle")); printf("tegu_dvfs: [%u] change: from=%u to=%u cur=%u next=%u cap=%u max_lvl=%u reason=%s tmu_max=%u order=%s\n",final,old,final,old,final,cap,maxlvl,why,maxt,up?"up":"down");
+ 			for(unsigned j=0;j<7;j++){unsigned i=up?j:6-j;int rc=dvfs_write(dvfs_dom[i],dvfs_prof[final][i]);if(rc){if(++errors>=3){printf("tegu_dvfs: ROLLBACK write errors=%llu\n",errors);for(int k=6;k>=0;k--)if(before[dvfs_dom[k]])dvfs_write(dvfs_dom[k],before[dvfs_dom[k]]);dvfs_readback("after rollback");return;}}else errors=0;}
+ 			if(final==1&&!seen_norm){seen_norm=true;dvfs_readback("after NORMAL");} if(final==2&&!seen_boost){seen_boost=true;dvfs_readback("after BOOST");}
+ 		}
+ if(cur<3)ms[cur]+=prevms;
+-		if(ns-stat_last>=15000000000ULL){uint64_t sd=s-stat_sub_last;uint32_t f[7];static const unsigned fs[7]={0,1,2,3,4,7,8};stat_sub_last=s;stat_last=ns;for(unsigned z=0;z<7;z++){uint32_t c[4]={fs[z],0,1,0};f[z]=akita_acpm_xfer(0,c)==0?c[1]:0;}printf("tegu_dvfs: stats: tmu_max=%u cap=%u lvl=%u ms_idle=%llu ms_norm=%llu ms_boost=%llu transitions=%llu submits_delta=%llu touch_hits=%llu acpm_freq: 0=%u 1=%u 2=%u 3=%u 4=%u 7=%u 8=%u\n",maxt,cap,cur,ms[0],ms[1],ms[2],transitions,sd,touch_hits,f[0],f[1],f[2],f[3],f[4],f[5],f[6]);}
++		if(now_ns-stat_last>=15000000000ULL){uint64_t sd=s-stat_sub_last;uint32_t f[7];static const unsigned fs[7]={0,1,2,3,4,7,8};stat_sub_last=s;stat_last=now_ns;for(unsigned z=0;z<7;z++){uint32_t c[4]={fs[z],0,1,0};f[z]=akita_acpm_xfer(0,c)==0?c[1]:0;}printf("tegu_dvfs: stats: tmu_max=%u cap=%u lvl=%u ms_idle=%llu ms_norm=%llu ms_boost=%llu transitions=%llu submits_delta=%llu touch_hits=%llu touch_age_ms=%llu gpu_age_ms=%llu submits_tot=%llu acpm_freq: 0=%u 1=%u 2=%u 3=%u 4=%u 7=%u 8=%u\n",maxt,cap,cur,ms[0],ms[1],ms[2],transitions,sd,touch_hits,tage,gage,s,f[0],f[1],f[2],f[3],f[4],f[5],f[6]);}
+ 	}
+ }
+ static void tegu_start(__unused thread_call_param_t p0, __unused thread_call_param_t p1)

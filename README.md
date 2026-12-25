@@ -1,119 +1,199 @@
-# Device: Google Pixel 9a (tegu)
+# HakiOS on Google Pixel 9a (`tegu`) — working bring-up archive
 
-A HakiOS device repository for the **Google Pixel 9a** (`tegu`, board "ZUMA PRO TEGU MP on ZUMA PRO"), running the
-**iOS 27.2 (24B119) user space of the iPhone 11** (iPhone12,1, `n104ap`, arm64e) on XNU. Ported from the Pixel 8 port
-([3kierz/hackios-devices-shiba](https://github.com/3kierz/hackios-devices-shiba)), itself from the Pixel 8a port by
-Martin Valba ([Martinvlba/hakios-devices-akita](https://github.com/Martinvlba/hakios-devices-akita)).
+This repository is the Pixel 9a port of HakiOS: XNU with the tegu drivers, the HakiOS U-Boot/loader
+glue, iOS 27.2 (24B119, iPhone12,1 `n104ap`, arm64e) user space, and host-side tools. It is forked
+from `3kierz/hackios-devices-tegu` and follows the zuma Pixel 8/8a work. This README records the
+state frozen on **2026-12-25**; it does not claim support beyond the logs indexed below.
 
-> **Status: not yet booted on a Pixel 9a.** Every number here was read from a Pixel 9a's own Android (device tree,
-> partitions, firmware list; 2026-12-15, bootloader `tegu-17.0-16433847`, Android 17 `CP4A.261205.008.B2`), or from
-> Google's GPL zumapro trees as the [omarchy-mobile](https://github.com/derekross/linux-omarchy-mobile) Pixel 9a port
-> carries them. See [STATUS.md](STATUS.md) and [device.conf](device.conf).
+## Status
 
-| What | Value |
+The port now boots the iOS user space, renders the Metal-backed UI, brings up the BCM4383 Wi-Fi and
+the BCM4383A3 Bluetooth/firmware stack (in the tested full-stack boot), and drives the raw brightness
+input of the `google-tg4a` panel through standalone MIPI DCS `0x51` commands. Three user-space gaps
+remain: the iOS Wi-Fi toggle daemon, Safari's WebContent service, and OLED nits-to-DBV calibration.
+
+All boot evidence is from RAM-only `fastboot boot` experiments. Nothing in this archive flashes a
+phone, carries firmware, or contains credentials. Build artifacts, device logs, vendor blobs and
+personal paths are intentionally excluded.
+
+## What works
+
+| Area | Verified result |
 |---|---|
-| Board (the tree's `model`) | ZUMA PRO TEGU MP on ZUMA PRO |
-| SoC | Google Tensor G4 (zumapro): 4 x Cortex-A520, 3 x Cortex-A720, 1 x Cortex-X4; Mali-G715 |
-| Compatible (Android's tree) | `google,ZUMA PRO TEGU`, `google,ZUMA PRO` |
-| RAM | 8 GiB: 4 x 2 GiB at 0x80000000, 0x880000000, 0x900000000, 0x980000000 (as the Pixel 8) |
-| Storage | UFS, Samsung KLUDG4UHGC-B0E1, LUN 0 31,147,008 blocks of 4 KB, userdata sda34 the last |
-| Panel | google-tg4a, 1080 x 2424, 60/120 Hz, DSI command mode |
-| iOS | 27.2 (24B119) for iPhone12,1 (n104ap, A13, arm64e): `fetch-ipsw.sh` |
-| Base kernel | [Martinvlba/hakios-xnu-kernel](https://github.com/Martinvlba/hakios-xnu-kernel), branch `akita-port` (iOS 27) |
+| Boot / UI | iOS user space boots with `metal=1`, `fbwidth=1080 fbheight=2424`, Metal bundle loaded in `backboardd`, swap-2 frames, wallpaper pipeline. Measured peaks across runs: 15–26 fps. |
+| SLC / DVFS | SLC PBHA=5 applied to GPU partition; tegu8 thermal policy with anti-rollback. tegu12-bltest: `tmu_peak_all=70 C`, `cap_hits=10`, `hot_hits=0`, `ROLLBACK=0`. |
+| Battery | MAX77779 telemetry is read-only and logged as `tegu_batt:` lines. No charging policy is claimed. |
+| Wi-Fi | BCM4383 on PCIe Gen2 x1 using `pcie=5 pcie_skip_phy2=1 wifi=8`; 4 `_4383_a3` firmware pieces plus calibrated data are needed. WPA2 join and `en0` IP traffic were observed; GOLDEN-PHASE4C received about 145.5 MB with 258 TX drops / 0 RX drops. |
+| Bluetooth | BCM4383A3 firmware download, HCI reset/chip-id/baud, `bthost` bridge, `bluetoothd` control connection and eight `node0` opens. GOLDEN-PHASE4C: 432 UART interrupts, 3358 bytes, 0 lost, 400 out / 398 in bridge frames. |
+| Brightness | Kernel tegu12 registers a brightness-only display ops object without `display_flip`. A dedicated kernel worker maps DSIM0 and sends DCS `0x51` high-byte-first. bl_test sent 400 → 1100 → 2600 → 1100 at 3.088 s spacing, all accepted; 78 live slider updates followed, all accepted. SLC PBHA=5 and 20 fps were preserved. |
 
-## Pixel 9a vs Pixel 8: what was changed
+### Verified brightness evidence (tegu12)
 
-The SoC is a new generation (Tensor G4 against G3), but Google kept zuma's address map: the GIC (0x10400000 /
-0x10440000), the cluster watchdogs (0x10060000, 0x10070000), UFS (0x13200000 and its PHY), the Wi-Fi PCIe controller
-(0x13120000), DECON0 (0x19470000), ACPM (0x15110000, SRAM 0x15700000), the PMU (0x15460000), the Mali (0x1F000000), the
-chip id, the always-on pins (gpa4, gpa6 at the same offsets) and the timer (24.576 MHz) are all where zuma has them
-([soc/zumapro.addrs](soc/zumapro.addrs)). The board is another:
+Kernel `hakios-kernel-tegu12` SHA-256:
+`4efc5c601edad82baec05cc2615ceb0019a5eee7942e5ba925d789e93298bb90`.
 
-| Part | Pixel 8 (shiba) | Pixel 9a (tegu) | In this port |
-|---|---|---|---|
-| CPU | 9 cores (zuma) | **8 cores**, cpu@0..cpu@700 | `CONFIG_CPUS=8`; [xnuloader/zumapro.patch](xnuloader/zumapro.patch): the loader's `platform tegu`; mk-first-boot.sh caps `cpus=` at 8 |
-| Reserved memory | zuma's | pkvm_guest_firmware **0xb5000000** (0xb0000), tpu_fw **0x92e00000** (0x1200000), seclog 0x80000 | `zumapro-tegu.dts`, every fixed region checked against the phone's |
-| Panel | google-bigsurf / shoreline, 1080 x 2400 | **google-tg4a**, 1080 x 2424 | U-Boot's framebuffer 1080 x 2424 at 0xfac00000; no panel commands in the kernel for tg4a yet |
-| Touch | Goodix Berlin-D | **Synaptics TCM** on the same HSI0 USI2 SPI; reset **gpp1-1**, interrupt gpn0-0; the same LDO4M 3.3 V / LDO25M 1.8 V | U-Boot's `zuma touch` powers it with the Pixel 9a's reset pin; no kernel driver (the Goodix one is left out) |
-| Buttons | gpa4-0, gpa4-1, gpa6-2 | the same | unchanged (`buttons=1`) |
-| Speaker amps | 2 x CS35L41 on SPI | **2 x TI TAS2572** on hsi2c19 (0x48, 0x49) | left out |
-| Haptics | CS40L26A, 11 V, on hsi2c@10C80000 | the same chip, **10 V, f0 162 Hz**, on **hsi2c9 (0x10c90000)** | left out until the driver's bus is moved |
-| Flashlight | LM3644 on hsi2c14 | the same chip, on **hsi2c4 (0x108b0000)**, enable gpp24-1 | left out until moved |
-| Battery | MAX77759 | **MAX77779** (fuel gauge, charger, TCPC) on hsi2c6 | left out |
-| Wi-Fi / BT | BCM4398 | **BCM4383 a3** -- the Pixel 8a's chip, the driver's own | built; `pcie=5`, then `wifi=N` without `wifi_4398` |
-| Modem | Exynos 5300 | Exynos 5300 (g5300t) | unchanged, off |
-| GNSS | BCM4775 | Kepler inside the modem (as the 8a) | left out |
-| Storage | KLUDG4UHGC-B0E1, 31,196,160 blocks | the same part, **31,147,008** blocks; userdata sda34 from LBA 2449894 | `tools/tegu_install.py`; `tests/install-tools-test.py` passes on this phone's own GPT |
+`akita_display_init()` parses `display_bl_test` and `display_bl` at startup. With the defaults both are
+zero and no worker or display ops are installed. With `display_bl_test=1 display_bl=1` (and
+`display_flip=0`), it maps DSIM0 at `0x19440000` and starts the dedicated `bl_worker`; MiniIO's normal
+fallback buffers and presentation remain intact. The optional `.power` callback is left NULL.
 
-### Why the drivers are still called `akita_*`
+- DSIM0 as found: `FIFOCTRL=0x9507 CMD_CONFIG=0 panel_on=1`.
+- bl_test: `400` at 65.135377 s, `1100` at 69.160207 s, `2600` at 73.175054 s, `1100` at 77.190567 s;
+  all `rc=1`, final FIFOCTRL `0x5507`, CMD_CONFIG read `0`.
+- bl_live: 78 sends, dbv 1..2857, all `rc=1`, including a restore to the iOS level 284 after the ramp.
+- The user-space bridge also works: `hakios-nits` was written by the injected backboardd library and
+  MiniIO forwarded both `brightness-nits` and `IOMFBBrightnessLevel` to `display_brightness`.
+- The exact same nits-to-DBV curve of the old BIGSURF path is still used. It is not yet calibrated
+  for `google-tg4a`; raw DBVs above 1100 were accepted by the panel controller but were not measured
+  photometrically.
 
-The base kernel knows the zuma drivers by name (`HAKIOS_AKITA_*`, `hakios.akita_*.c`). The Pixel 9a uses the same
-names; everything that belongs to the device is named `tegu`. See [drivers/README.md](drivers/README.md) for which
-driver fits the Pixel 9a as it is.
+Read-only DSIM check: `dsim_dcs` depends only on the mapped DSIM0 pointer and checks the FIFO before
+and after writing the header/payload. It has no unbounded wait loop. The tegu12 patch also guards
+`MiniIOMobileFramebuffer`'s `ops->buffers` call so a brightness-only ops table is NULL-safe.
 
-## Before the first boot
+## Tested boot-argument sets and caveats
 
-1. **The bootloader unlocked** (done on this phone). Android's `ro.boot.flash.locked` may still read 1 under KernelSU's
-   prop hiding; `fastboot getvar unlocked` is what counts.
-2. **This phone's own facts** (Android with root):
-   ```sh
-   devices/tegu/pull-boot-info.sh      # boot-info/: fdt.dtb, the boot headers, props, iomem (kept out of git)
-   cp devices/tegu/boot-info/fdt.dtb devices/tegu/prebuilt/device-tree.dtb
-   devices/tegu/soc/zumapro-addrs.py devices/tegu/boot-info/fdt.dtb     # compare with soc/zumapro.addrs
-   ```
-3. **Firmware** (never committed): `devices/tegu/pull-firmware.sh` copies the GPU, haptic, amplifier, AoC, Wi-Fi/BT
-   (BCM4383 a3) and touch files into the kernel tree's `fw-*`.
+### Full Wi-Fi + Bluetooth (tegu10, GOLDEN-PHASE4C)
 
-## First boot
+Use `pcie=5 pcie_skip_phy2=1 wifi=8 bt=2` with the tegu10 kernel. The common base used in that boot was:
 
-The kernel tree: `Martinvlba/hakios-xnu-kernel` at `akita-port`, with this repository as `devices/tegu`, and `uefi/`
-with oosexgang/hakios-uefi pull request 2 (as for the Pixel 8; its README has the toolchain notes: clang, lld, lz4, an
-AArch64 GCC for U-Boot, theos for `make kernel`).
+```
+cpus=8 ufs=2 ufs_write=1 root_apfs=ufs_darwin var_hfs=ufs_darwin_data
+touchscreen=2 buttons=1 bls_hold=1 mali_keep=1 ignition_force_dylib_root=cryptex
+launchd_unsecure_cache=1 usbmux=1 loader_return_after=150 hakios_arm64e=1
+kmali=8 kmali_delay=0 metal=1 mali-panvk-debug=noafbc fbwidth=1080 fbheight=2424
+zbatt=1 tegu_probe=1 tegu_dvfs=1 tegu_max_lvl=3 gpu_slc=1 pcie=5
+pcie_skip_phy2=1 wifi=8 bt=2
+```
+
+This boot did not include the brightness worker. GOLDEN-PHASE4C is its manifest.
+
+### Standalone brightness (tegu12, GOLDEN-PHASE4D)
+
+```
+cpus=8 ufs=2 ufs_write=1 root_apfs=ufs_darwin var_hfs=ufs_darwin_data
+touchscreen=2 buttons=1 bls_hold=1 mali_keep=1 ignition_force_dylib_root=cryptex
+launchd_unsecure_cache=1 usbmux=1 loader_return_after=150 hakios_arm64e=1
+kmali=8 kmali_delay=0 metal=1 mali-panvk-debug=noafbc fbwidth=1080 fbheight=2424
+zbatt=1 tegu_probe=1 tegu_dvfs=1 tegu_max_lvl=3 gpu_slc=1
+display_bl_test=1 display_bl=1 fb_physnits=1
+```
+
+This boot deliberately had no `wifi=` / `bt=` / `pcie=` options. The combination
+`wifi=8 bt=2 display_bl=1 fb_physnits=1` **has not been tested in one boot yet**.
+
+Do not add `wifi_txmax=16`: it sharply increased Wi-Fi TX drops in testing. Do not use
+`display_flip=1` as a normal path: it replaces MiniIO presentation with the experimental
+DECON/DPP triple-buffer flipper, bypasses the standalone init point and is unnecessary for brightness.
+Use `display_bl=1` with tegu12 and keep `display_flip=0`. `display_bl_test=1` is a one-shot hardware
+ramp (400→1100→2600→1100, returning to the iOS level); omit it for normal use.
+
+## Known limitations
+
+- **Wi-Fi toggle:** `wifid` fails launchd hardware gating with error 138 and `corewifi-xpc` lookups
+  fail because the service is absent in the stripped user space. `en0` DNS/IP/HTTPS traffic works;
+  this is a user-space service/entitlement problem, not the BCM4383 driver.
+- **Safari:** no WebKit/WebContent bundle is installed (`WebContent=0`); Safari shows a white page.
+  The system network stack and mDNSResponder still carry traffic.
+- **Brightness calibration:** DCS `0x51` works and the iOS bridge delivers nits, but the default
+  BIGSURF mapping (2–1000 nits → 1–3574, 1000–1400 → 3575–3827) is not the `google-tg4a` curve.
+  A `PANEL_TG4A` curve should be derived from Android's `panel-gs-tg4a` before enabling normal use.
+- **Bluetooth daemon logs:** `cb_watch` diagnostics from backboardd stderr are not captured in the
+  serial port-1 stream. The bridge itself is proven by `hakios-nits` lines in the kernel log.
+- `display_flip=1` was only a diagnostic experiment and should be avoided.
+
+## Build
+
+The kernel tree is based on `Martinvlba/hakios-xnu-kernel`, branch `akita-port`, with the AArch64
+compat include/IIG SDK and Theos toolchain. The frozen local source baseline was commit `dd0b579`.
+The archive patch series preserves all incremental experiments (tegu1 through tegu12). New work
+should start with the last patch that matches its kernel tree rather than applying overlapping
+experimental patches blindly.
+
+Set `HAKIOS_ROOT` to the directory containing `xnu-gpu1a`, `hakios-xnu-kernel` and `THEOS`; then:
 
 ```sh
-git clone -b akita-port https://github.com/Martinvlba/hakios-xnu-kernel && cd hakios-xnu-kernel
-git clone https://github.com/3kierz/hackios-devices-tegu devices/tegu
-make kernel                                             # or: make DEVICE=tegu tegu_defconfig first
-FIRST_ARGS="cpus=1" devices/tegu/mk-first-boot.sh      # build/tegu/hakios-tegu.img (applies xnuloader/zumapro.patch)
-adb reboot bootloader
-fastboot boot build/tegu/hakios-tegu.img                # Windows' platform-tools: WSL2 does not see the phone
+export HAKIOS_ROOT=/path/to/tegu-build
+export THEOS=/path/to/theos
+scripts/build-kernel.sh
 ```
 
-`fastboot boot` runs the image from RAM only. Nothing is flashed, and a restart returns the phone to Android.
+The script calls `xnu-build.sh -j7 build` with the RC_DARWIN_KERNEL_VERSION and compat include paths
+expected by this port. The resulting built kernel is normally copied to a local versioned file such
+as `hakios-kernel-tegu12`; no built kernel is included here.
 
-| Seen | Not seen: look at |
-|---|---|
-| U-Boot's banner on the screen | nothing: the framebuffer (0xfac00000, 1080 x 2424, `zumapro-tegu.dts`), the boot image (`u-boot/boot-image`) |
-| `display: DECON0 trigger unmasked` | `TRIG_CON is not 0x3070`: note the value it prints; zumapro's bootloader may leave another (`hakios-tegu.env`) |
-| `[oosexgang] watchdog 0x10060000: ... stopped`, `kept as a net` | a restart about two minutes in |
-| `panel: google-tg4a.2e008006` | the bootloader's command line (`zuma panel`) |
-| `touch: powered, out of reset` | `ACPM failed`: zumapro's ACPM channel for the PMIC |
-| `== XNULOADER v3 ==`, `platform tegu` (`platform akita` without the patch) | `platform qemu-virt`: U-Boot's tree did not reach the loader |
-| `jumping to ...`, the kernel's lines, `Hello from user space on Darwin!` | the log in the bootloader's buffer: `devices/tegu/pull-log.sh` in Android |
+Packaging uses `hakios-xnu-kernel/devices/tegu/mk-first-boot.sh` with a temporary APFS root containing
+the GOLDEN user-space artifacts. Then boot RAM-only through fastboot. Those host packaging/runtime
+images are not archived in this repository.
 
-Then one core at a time to eight (`cpus=8`), and the parts one at a time: `buttons=1`, `display_probe=1`, `pcie=5`
-(it should say `chip 0x4383`), `usbmux=1`, `mali=1`, `thermal=1`; and in U-Boot, `UBOOT_ENV="hakios_ufs=1"` for the
-storage (zuma's PHY calibration on zumapro: read only).
+## Archive contents and security
 
-## iOS 27.2 from the iPhone 11
+- `patches/` contains all fourteen `tegu*.patch` files, the full tracked working-tree diff against
+  `dd0b579`, and five standalone source files that were untracked in the build tree.
+- `manifests/` contains the ten GOLDEN manifests (PHASE1 through PHASE4D). **The archived copies are
+  sanitized:** absolute personal roots are replaced by placeholders, and hashes of binary artifacts
+  keep only a logical basename. The SHA-256 values are the original hashes, not hashes of the
+  redacted manifest files. The original manifest hashes are listed below.
+- No credentials, network secrets, device serials, private IP addresses, firmware, built kernels,
+  libraries, boot images, root volume images or live logs are committed. `.gitignore` excludes them.
+- No diagnostic command in these documents is required for normal boot.
 
-```sh
-devices/tegu/fetch-ipsw.sh               # Apple's iPhone12,1_27.2_24B119_Restore.ipsw, SHA-256 checked; patches sysimage/unpack.sh
-sysimage/unpack.sh ~/ipsw/iPhone12,1_27.2_24B119_Restore.ipsw
-xnuloader/mkidentity.sh ~/ipsw/iPhone12,1_27.2_24B119_Restore.ipsw      # n104ap: launchd's hardware target
-```
+## Patch index (SHA-256)
 
-Then [INSTALL-PLAN.md](INSTALL-PLAN.md): the `darwin` partition, the volumes written, and iOS from the phone's flash.
+| File | Purpose | SHA-256 |
+|---|---|---|
+| `tegu1-batt-probe.patch` | MAX77779 battery probe | `9dfb3a9527ed0fd77d246e2e73c602bb3a1afa36b10e6d5e0f571f73ccb6aab3` |
+| `tegu10-bt-gpp24.patch` | BT GPP24 output fix and UART diagnostics | `24a8a20337a6bccd22e844e508c16982567fc8074eb137860d1eb042e94dd50d` |
+| `tegu11-bl-test.patch` | Historical brightness harness behind display_flip | `68d17cede30ab3c58d9ce74b932ca533a65dfbbb9b51f9c645b0ca0486857a77` |
+| `tegu12-bl-standalone.patch` | Working standalone DSIM0 brightness path | `b5b617b3717a4a6e022027bdea90e9a6be100841359298888eef94522607f0e3` |
+| `tegu2-battfix-boost.patch` | Battery telemetry fixes and boost | `4e6c87c8b3f3261e1fa3b754a87194664af4d36b8e093490a86f3b03511cb887` |
+| `tegu3-dvfs-vbus.patch` | DVFS and VBUS work | `fea27d0223ee576d258a5bef21b7031c67ebe4f43550e6e0d1f8463f0c870e37` |
+| `tegu3b-dvfs-fix.patch` | DVFS fail-safe fix | `a502349bccc345b9be7b34d409855e86f87cff7746497126f4aa6ed752df1b91` |
+| `tegu4-slc-dvfs4.patch` | SLC and DVFS integration | `d2b5c249d05580696ddee9cb64380402e8d7c39d62d480f4dce7ea194d239f44` |
+| `tegu5-slc-bt.patch` | SLC/BT bring-up support | `2054cb72dd5e325d38d588eb1c67536feba999bdd5fab56daa80b40dcd641e35` |
+| `tegu6-pcie-4383.patch` | BCM4383 PCIe support | `65f7149525ce694b4839eff1ab45428b63309429fb3f354cf636b14130f58e0c` |
+| `tegu6b-skip-phy2.patch` | PCIe PHY2 skip for tegu | `c9516a8c090688881b295a9d60f6c4fd07e1917ec366422f6c2d9f70bfb9a176` |
+| `tegu7-bcm4383-gate.patch` | BCM4383 Wi-Fi gate | `75652c5d2483f0cdac216e91b6b46284ac206ea912aa04120b1d247076698723` |
+| `tegu8-thermal-btprobe.patch` | Thermal anti-rollback and BT probe | `6974b511658e90beb2eb440f793d7d440991747fb8be77496d8ec1cbde480b34` |
+| `tegu9-bt-gpa5.patch` | BT GPA5 mapping | `360458dc581691feb8e9f814998bc98fbb62c6a1f6dde23aace8c3f26cfcfd94` |
 
-## Configuration
+### Full diff and standalone sources
 
-```
-configs/tegu_defconfig        #include common_defconfig / zumapro.config / tegu.config
-configs/tegu.config           CONFIG_DEVICE="tegu", CONFIG_CPUS=8, the zuma drivers that fit, nothing on by default
-soc/                          the zumapro layer: soc.conf, configs/zumapro.config, zumapro.addrs
-u-boot/                       HakiOS's U-Boot for the 9a: zumapro-tegu.dts, hakios-tegu.env, the zuma board code
-xnuloader/zumapro.patch       the loader's platform tegu (eight cores), applied by mk-first-boot.sh
-sysimage/ios27.2-n104ap.patch sysimage/unpack.sh knows iOS 27.2 24B119 for the iPhone 11, applied by fetch-ipsw.sh
-```
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `patches/xnu-gpu1a-full-dirty.diff` | 155252 | `910f09a952ac8a88c915e02b01880629fbbee3daf23e66f6fa6dfd8af93158a4` |
+| `patches/standalone/BoardGPU.cpp` | 88025 | `7d003949e1dad9c2304aea45453dab896f5d78e6649f17ae66e7d055dda2be27` |
+| `patches/standalone/MiniIOReport.cpp` | 18134 | `418b1ec787c75f78f0da8642419fb722f77ed6aa14470a05f98db65b77ec26e6` |
+| `patches/standalone/ZumaMali.cpp` | 206617 | `f5dc6f5afb12df9a44ab07552350cd160dece05aead9b832e36e837009dae3ab` |
+| `patches/standalone/hakios.tegu_battery.c` | 22670 | `82dff8d3afc260b4e4a71f39d294242cb83a7840ed94f2a8c07d75f24346cb3d` |
+| `patches/standalone/zuma_mali.c` | 133776 | `d68ad11ceac5a17e26c094f0e73778974d6dabc7d63ab32bdf6c67d61fdf6b03` |
 
-`tools/hakios-device.py check tegu` passes (2026-12-15).
+## Manifest index
+
+`sanitized SHA-256` is the hash of the file stored in this repository. `original SHA-256` is the
+hash of the local evidence-file text before path redaction (these records are provenance hashes, not
+files stored here).
+
+| Manifest | original SHA-256 | sanitized SHA-256 |
+|---|---|---|
+| `GOLDEN-PHASE1-wp7370f.txt` | `91f33201a1282c363009d35f070009c06c33d146d5504053600c8786b1a22dd9` | `5ad1af063c0a76fd09ae49e41c84626b6a7de551a8d725e9092ebf801b21e353` |
+| `GOLDEN-PHASE2-tegu4.txt` | `52a8cd8a50e23054a04016e6baaba6cd6eaf42f310f5f5c4738106369af80f43` | `16deadd57fa2910d5af7adaa282c60e748855145e853567621bcb1647766b03b` |
+| `GOLDEN-PHASE2B-tegu5-slc.txt` | `5544b63b0e0315807d33a54c457b793da71ccc2f7eab7a9c80e1ba54fa529673` | `f4af4c2d43040108ae029c555612b77dbb779b412fb7012211fbaa61a703d6c2` |
+| `GOLDEN-PHASE3A-tegu7-wifi.txt` | `55f3453295a76e6073ac67e4cd1befc253c1fa43e97ed48074a6160fe909bcf6` | `626b20cf96650bce471c041ba91119ed8b4540ae507e52a36a9804cde4bd374b` |
+| `GOLDEN-PHASE3B-tegu8-wifi.txt` | `30cea3098f2f8aa9efefa23365bc5d116e834cf4db5d8c49f2df4a6c174f1f81` | `49a94c152128b4cf5e55cafd303238916955c25e1300c74a96dfb2cecc7bca54` |
+| `GOLDEN-PHASE3C-tegu10-bt.txt` | `4810e4ca44ab1ffbfc554199ab8de8e63e6286f513f14d51ec1d80e160886cc2` | `570086a567f779560908c10fb44dc0e0256288ede5c036a06ff33902c3ce6236` |
+| `GOLDEN-PHASE4A-tegu10-full.txt` | `728f7a465ebbe8479bb1f027d063ae02bac775d773cb33c6bb3b33417f0c5ff4` | `661cb7110f42cf32f356bd61f6b1656fc7ecea9c329445726a314d4aac087841` |
+| `GOLDEN-PHASE4B-tegu10-bt2.txt` | `a51d42635b9f63f53c814ab7b8589470a97a98145ef0c0d5a2d44da1c172d6cb` | `bae5c7ad3f577aef54ae5937000f5b8bea7fcefb7a65c3012a73c027bfd99ac6` |
+| `GOLDEN-PHASE4C-tegu10-full-bt2.txt` | `f705a9b0129e87e3dc0322977511d70ec8d910adee1b8d38c31ae5770f46424e` | `f1e6d21a1e035bcbb808370940c49053de5f6bccae7b34ea54887fa8472a2357` |
+| `GOLDEN-PHASE4D-tegu12-bl.txt` | `89929d3a0ac5485f972a7d2691e66b14fd0108c5f997b8c7f6fdab6c3963a754` | `38d926cb297c17e0d9cda4bace5c131fdac2b40563839ef52fc61bf6648c072c` |
+
+## Provenance
+
+Upstream lineage: HakiOS Pixel 8 (`3kierz/hackios-devices-shiba`), Pixel 8a
+(`Martinvlba/hakios-devices-akita`), and this Pixel 9a fork
+(`Policeman-sdk/hackios-devices-tegu`). The driver work is for Tensor G4/zumapro tegu; Android and
+Google GPL sources were used as hardware references only. No vendor firmware or Apple binaries are
+included in this archive.
+
+Frozen evidence date: 2026-12-25. Full-stack Wi-Fi/BT and standalone brightness were proven in
+separate single-boot experiments; the combined configuration remains the next boot test.

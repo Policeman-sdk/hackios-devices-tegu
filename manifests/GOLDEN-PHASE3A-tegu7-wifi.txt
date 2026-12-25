@@ -1,0 +1,32 @@
+GOLDEN PHASE 3A — tegu7 wifi6/wifi7 — HakiOS tegu (Pixel 9a)
+frozen 2026-12-23; kernel tegu7 df2449a9; no rebuild; Git untouched
+
+## Artefatti e log
+df2449a99c482934f1760c01b94462a70401d81d6228fd5d626ce2f4fa3bd86b  <build-root>/hakios-kernel-tegu7
+2054cb72dd5e325d38d588eb1c67536feba999bdd5fab56daa80b40dcd641e35  <build-root>/tegu5-slc-bt.patch
+65f7149525ce694b4839eff1ab45428b63309429fb3f354cf636b14130f58e0c  <build-root>/tegu6-pcie-4383.patch
+c9516a8c090688881b295a9d60f6c4fd07e1917ec366422f6c2d9f70bfb9a176  <build-root>/tegu6b-skip-phy2.patch
+75652c5d2483f0cdac216e91b6b46284ac206ea912aa04120b1d247076698723  <build-root>/tegu7-bcm4383-gate.patch
+d24e2f69900df571a30c47aec5d5b5e895307275e5bb950e3c18ce6b47f630eb  <artifact-basename>/fw-wifi-tegu/bcmdhd
+224171d823ef38bbd3d5f66b3cffd9a1c6e84d441b963e8069e9a9cdd32d99da  <artifact-basename>/fw-wifi-tegu/bcmdhd_clm
+5d65a058353358894583ac875aa0a6bde58705a450d0b79f24dea890d7902a1e  <artifact-basename>/fw-wifi-tegu/bcmdhd_txcap
+c96908ca256fa88958edacfe27dc4889a0b3e7e6530fd464876dddc869f0b06f  <artifact-basename>/fw-wifi-tegu/fw_bcmdhd
+071489fa279489e41334a5c582ae4b63b9c4d0cdc6df3720fbe660924f5f5cd5  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-tegu7-wifi6-wp7370f
+63f9f15f004a5993418ea6dc96113b069cf756c776c73b3bab2955622f7e19a6  <artifacts-root>/live-tegu7-wifi6-wp7370f-port1.txt
+014e6ba61d8090c85ff669ee022fea2f90cdaedaadd0d37bbf520bab4fc7f47a  <artifacts-root>/live-tegu7-wifi6-wp7370f-port5-k.txt
+692ab4ebc8e477ab2df72dc70006b5cf16d84d939df7325c58a7bcead3513e62  <artifacts-root>/pstore-tegu7-wifi6-wp7370f.txt
+b4c819dabff10d5f7a3564d25190c6a63a63df49b5e3aa891aa3502036003011  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-tegu7-wifi7-wp7370f
+4c821d6a75e780d337ea48275264fcdb5e609d66bfb842d6c1f577cf33018313  <artifacts-root>/live-tegu7-wifi7-wp7370f-port1.txt
+bef46ee64028c792129f0c1cacf56b57b70cc80495a19ea82ad869826fcdab08  <artifacts-root>/live-tegu7-wifi7-wp7370f-port5-k.txt
+7a613b83609b371e1d129ca93ea345fbe6d17ab397ad977035e5d75a6bd7a4a5  <artifacts-root>/pstore-tegu7-wifi7-wp7370f.txt
+
+## Riferimenti golden precedenti
+91f33201a1282c363009d35f070009c06c33d146d5504053600c8786b1a22dd9  <build-root>/GOLDEN-PHASE1-wp7370f.txt
+52a8cd8a50e23054a04016e6baaba6cd6eaf42f310f5f5c4738106369af80f43  <build-root>/GOLDEN-PHASE2-tegu4.txt
+5544b63b0e0315807d33a54c457b793da71ccc2f7eab7a9c80e1ba54fa529673  <build-root>/GOLDEN-PHASE2B-tegu5-slc.txt
+
+## Note per la ripresa
+CMU_APM 0x15400000 non confermato dal DT tegu: bt=1 resta OFF (akita_bt.c intatto).
+Display google-tg4a: driver Android built-in panel_gs_tg4a; sequenze bigsurf/shoreline Pixel8 non adattate.
+wifi6: firmware20.25.929.104.8, rings DMA, CLM/TXcap loaded. wifi7: radio up, scan13 AP (9 2.4GHz/4 5GHz).
+wifi8 prossimo: fw/network (name+passphrase, double-NUL separated), en0/IONetworkInterface/station; nome/passphrase mai in repo.

@@ -1,0 +1,63 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.akita_display.c
++++ b/xnu-gpu1a/bsd/dev/hakios.akita_display.c
+@@ -161,6 +161,9 @@
+ #define DSIM0           0x19440000ULL
+ static volatile uint32_t *dsim;                 /* DSIM0, for the panel's commands (dsim_dcs) */
+ static uint32_t panel_on = 1, max_nits = 800;  /* display_panel=, display_max_nits= (panel_commands) */
++static uint32_t bl_test;                         /* display_bl_test=1: opt-in DCS 0x51 ramp test */
++static uint64_t bl_test_on_at, bl_test_sent_at;  /* first display_power(ON), last test packet */
++static unsigned bl_test_step;
+ /*
+  * Which panel the Pixel 8 has: both are fitted (Android's tree: google-bigsurf, a BOE panel with a Novatek-style
+  * controller, and google-shoreline, Samsung's), and Google's bootloader picks by the panel's id and says which on the
+@@ -291,6 +294,7 @@
+ 	PE_parse_boot_argn("display_health", &health_on, sizeof(health_on));
+ 	PE_parse_boot_argn("display_panel", &panel_on, sizeof(panel_on));
+ 	PE_parse_boot_argn("display_max_nits", &max_nits, sizeof(max_nits));
++	PE_parse_boot_argn("display_bl_test", &bl_test, sizeof(bl_test));
+ 	{
+ 		char name[16] = "";
+ 
+@@ -1207,6 +1211,8 @@
+ 	 * applied, they left the panel at its least for that long (and a boot's for good, before the bridge's replay). Not
+ 	 * applied: the panel keeps its level through the dark and lights at it again. */
+ 	if (nits16 <= 0x10000) {
++		static unsigned low_said;
++		if (low_said++ < 8) printf("akita_display: brightness low nits ignored raw=%u nits=%u.%02u\n", nits16, nits16 >> 16, (nits16 & 0xffff) * 100 >> 16);
+ 		return;
+ 	}
+ 	want_level = level;
+@@ -1224,6 +1230,7 @@
+ display_power(bool on)
+ {
+ 	want_on = on ? 1 : 0;
++	if (on && bl_test && bl_test_on_at == 0) bl_test_on_at = mach_absolute_time();
+ 	printf("akita_display: the panel to be %s\n", on ? "lit" : "dark");
+ 	thread_wakeup((event_t)&vblank_at);             /* (the beat sleeps long while dark) */
+ }
+@@ -1248,6 +1255,25 @@
+ {
+ 	uint32_t level = want_level, on = want_on;
+ 	bool ok;
++
++	/* (display_bl_test=1: opt-in hardware probe, default off. Run only in the vblank thread, through want_level.) */
++	if (bl_test && panel_on && on && dsim != NULL && bl_test_on_at != 0 && bl_test_step < 4) {
++		static const uint32_t dbvs[4] = { 400, 1100, 2600, 1100 };
++		uint64_t from = bl_test_step == 0 ? bl_test_on_at : bl_test_sent_at;
++		uint64_t wait_us = bl_test_step == 0 ? 25000000ULL : 4000000ULL;
++
++		if (abs_us(mach_absolute_time() - from) >= wait_us) {
++			uint32_t d = dbvs[bl_test_step];
++			uint8_t b[3] = { 0x51, (uint8_t)(d >> 8), (uint8_t)d };
++
++			printf("akita_display: bl_test step=%u dbv=%u (0x51 %02x %02x) before FIFOCTRL=%#x\n", bl_test_step + 1, d, b[1], b[2], dsim[DSIM_FIFOCTRL / 4]);
++			ok = dsim_dcs(b, sizeof(b));
++			printf("akita_display: bl_test step=%u dbv=%u (0x51 %02x %02x) rc=%d FIFOCTRL=%#x\n", bl_test_step + 1, d, b[1], b[2], ok ? 1 : 0, dsim[DSIM_FIFOCTRL / 4]);
++			want_level = d; sent_level = d; levels_sent++;
++			bl_test_sent_at = mach_absolute_time(); bl_test_step++;
++			level = d;
++		}
++	}
+ 
+ 	if (!panel_on || dsim == NULL || (level == sent_level && on == sent_on)) {
+ 		return;

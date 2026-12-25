@@ -1,0 +1,27 @@
+GOLDEN PHASE 4B — tegu10 bt=2 bluetoothd bridge — HakiOS tegu (Pixel 9a)
+frozen 2026-12-25; kernel tegu10 0187087c; no rebuild; Git untouched
+
+## Artefatti e log verificati
+0187087c32abac641fff4d17cf3c465fb09bac0b1a48ae18e194ae91f8ad3788  <build-root>/hakios-kernel-tegu10
+360458dc581691feb8e9f814998bc98fbb62c6a1f6dde23aace8c3f26cfcfd94  <build-root>/tegu9-bt-gpa5.patch
+24a8a20337a6bccd22e844e508c16982567fc8074eb137860d1eb042e94dd50d  <build-root>/tegu10-bt-gpp24.patch
+2f84f0c8ecc1ca129c81d3e3d4a90f18c61f7affb28c07e80c4b5b4306974c73  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-tegu10-bt2-wp7370f
+ff6ece3c9a7bd610b82fe5901226b52f6b9ce45ebd52a60e3d079648895d0b5b  <artifacts-root>/live-tegu10-bt2-wp7370f-port1.txt
+a176f410c61abe9e0a609176aa06960b5b0d9ce2d32705e4b6772d65ac20d1f0  <artifacts-root>/live-tegu10-bt2-wp7370f-port5-k.txt
+27cbab8cd74be5a615740d36a8dc83d8bb838ae62d6778d135593a90429b1e49  <artifacts-root>/pstore-tegu10-bt2-wp7370f.txt
+
+## Riferimenti golden precedenti
+91f33201a1282c363009d35f070009c06c33d146d5504053600c8786b1a22dd9  <build-root>/GOLDEN-PHASE1-wp7370f.txt
+52a8cd8a50e23054a04016e6baaba6cd6eaf42f310f5f5c4738106369af80f43  <build-root>/GOLDEN-PHASE2-tegu4.txt
+5544b63b0e0315807d33a54c457b793da71ccc2f7eab7a9c80e1ba54fa529673  <build-root>/GOLDEN-PHASE2B-tegu5-slc.txt
+55f3453295a76e6073ac67e4cd1befc253c1fa43e97ed48074a6160fe909bcf6  <build-root>/GOLDEN-PHASE3A-tegu7-wifi.txt
+30cea3098f2f8aa9efefa23365bc5d116e834cf4db5d8c49f2df4a6c174f1f81  <build-root>/GOLDEN-PHASE3B-tegu8-wifi.txt
+4810e4ca44ab1ffbfc554199ab8de8e63e6286f513f14d51ec1d80e160886cc2  <build-root>/GOLDEN-PHASE3C-tegu10-bt.txt
+728f7a465ebbe8479bb1f027d063ae02bac775d773cb33c6bb3b33417f0c5ff4  <build-root>/GOLDEN-PHASE4A-tegu10-full.txt
+
+## Esiti tegu10-bt2
+bt=2 only (no wifi): bthost bridge runs, bluetoothd[80] control connected and node0 opened 8 times.
+400 out / 398 in H4 frames logged (cap), no errors; akita bt: 662 interrupts, 5700 bytes received, 0 lost.
+FIRST_ARGS without wifi=8; BT full firmware BCM4383A3 runs; panic=0.
+This run does not include Wi-Fi; full coexistence wifi=8 bt=2 in next run.
+Still open: wifid launchd 138/corewifi-xpc absent; Safari WebContent=0; tg4a brightness bridge.

@@ -1,0 +1,32 @@
+GOLDEN PHASE 4A — tegu10 full-stack single boot — HakiOS tegu (Pixel 9a)
+frozen 2026-12-25; kernel tegu10 0187087c; no rebuild; Git untouched
+
+## Artefatti, patch e log verificati
+0187087c32abac641fff4d17cf3c465fb09bac0b1a48ae18e194ae91f8ad3788  <build-root>/hakios-kernel-tegu10
+2054cb72dd5e325d38d588eb1c67536feba999bdd5fab56daa80b40dcd641e35  <build-root>/tegu5-slc-bt.patch
+65f7149525ce694b4839eff1ab45428b63309429fb3f354cf636b14130f58e0c  <build-root>/tegu6-pcie-4383.patch
+c9516a8c090688881b295a9d60f6c4fd07e1917ec366422f6c2d9f70bfb9a176  <build-root>/tegu6b-skip-phy2.patch
+75652c5d2483f0cdac216e91b6b46284ac206ea912aa04120b1d247076698723  <build-root>/tegu7-bcm4383-gate.patch
+6974b511658e90beb2eb440f793d7d440991747fb8be77496d8ec1cbde480b34  <build-root>/tegu8-thermal-btprobe.patch
+360458dc581691feb8e9f814998bc98fbb62c6a1f6dde23aace8c3f26cfcfd94  <build-root>/tegu9-bt-gpa5.patch
+24a8a20337a6bccd22e844e508c16982567fc8074eb137860d1eb042e94dd50d  <build-root>/tegu10-bt-gpp24.patch
+d200a199c5c66ce145ac30c247c261575bc8d26e291230cc8417fcf03fa51e02  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-tegu10-full-wp7370f
+5a1539c9acf99933d80e9be097afcdc0661c6ce460aa53e29181a743547e6ba3  <artifacts-root>/live-tegu10-full-wp7370f-port1.txt
+550798028ca593c8befa731e7d5e79bb58a00aa870468efe71ccd2e798a5b8d0  <artifacts-root>/live-tegu10-full-wp7370f-port5-k.txt
+80ebc17ec1946d4773868d036e071e1247b32ab7f615cd06cdfdb29c578fe3d4  <artifacts-root>/pstore-tegu10-full-wp7370f.txt
+
+## Riferimenti golden precedenti
+91f33201a1282c363009d35f070009c06c33d146d5504053600c8786b1a22dd9  <build-root>/GOLDEN-PHASE1-wp7370f.txt
+52a8cd8a50e23054a04016e6baaba6cd6eaf42f310f5f5c4738106369af80f43  <build-root>/GOLDEN-PHASE2-tegu4.txt
+5544b63b0e0315807d33a54c457b793da71ccc2f7eab7a9c80e1ba54fa529673  <build-root>/GOLDEN-PHASE2B-tegu5-slc.txt
+55f3453295a76e6073ac67e4cd1befc253c1fa43e97ed48074a6160fe909bcf6  <build-root>/GOLDEN-PHASE3A-tegu7-wifi.txt
+30cea3098f2f8aa9efefa23365bc5d116e834cf4db5d8c49f2df4a6c174f1f81  <build-root>/GOLDEN-PHASE3B-tegu8-wifi.txt
+4810e4ca44ab1ffbfc554199ab8de8e63e6286f513f14d51ec1d80e160886cc2  <build-root>/GOLDEN-PHASE3C-tegu10-bt.txt
+
+## Esiti tegu10-full
+Single RAM boot: GPU/Metal UI with inject.conf 483 B; SLC PBHA=5 active; DVFS tmu_peak_all=71 C, cap_hits=7, hot_hits=0, ROLLBACK=0.
+PCIe 5 BCM4383; Wi-Fi WPA2 joined 7214 ms on 2462 MHz at -60 dBm; en0 UP; RX 224871333 bytes; dropped 2 out / 0 in without wifi_txmax.
+BT BCM4383A3 firmware runs; fw/BCM controller firmware 628090 bytes in 4853 ms; reset after firmware OK; coexists with Wi-Fi link.
+G mean 20430 us max 148 ms n505; vkpipe n240 failed0; peak UI frames 15 fps; panic=0.
+Limiti aperti: corewifi-xpc assente; Safari WebContent=0 / Invalid XPCService dictionary; bt=2 verso bluetoothd non ancora provato; luminosita panel_gs_tg4a da verificare.
+Nota: root-volume image baseline eacb07a4 ha inject.conf 294 B; gli artefatti golden P1 (483 B) sono temporanei per test UI.

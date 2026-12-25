@@ -12,3 +12,20 @@ backups/
 # the IPSW and anything unpacked from it (Apple's files): never in git
 *.ipsw
 tools/f2fs-shrink/f2fs-shrink
+
+# --- Archived tegu bring-up: never commit credentials, firmware, built images, libraries or raw device logs ---
+network
+fw/
+fw-wifi*/
+*.img
+*.apfs
+*.hcd
+*.bin_4383*
+*.cal_*
+*.blob_*
+hakios-kernel*
+*.dylib
+live-*.txt
+pstore-*.txt
+*.log
+*.bak

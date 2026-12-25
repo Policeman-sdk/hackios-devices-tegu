@@ -1,0 +1,34 @@
+GOLDEN PHASE 4D — tegu12 standalone DSIM0 brightness (display_flip=0) — HakiOS tegu (Pixel 9a)
+frozen 2026-12-25; kernel tegu12 4efc5c60; no rebuild; Git untouched during bring-up
+
+## Artefatti, patch e log verificati
+4efc5c601edad82baec05cc2615ceb0019a5eee7942e5ba925d789e93298bb90  <build-root>/hakios-kernel-tegu12
+b5b617b3717a4a6e022027bdea90e9a6be100841359298888eef94522607f0e3  <build-root>/tegu12-bl-standalone.patch
+68d17cede30ab3c58d9ce74b932ca533a65dfbbb9b51f9c645b0ca0486857a77  <build-root>/tegu11-bl-test.patch
+58643e7cb53258ebd6585f446c6075d28416da2e44a8a13275f3668cba19ac26  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-tegu12-bltest-wp7370f
+9e0607578afd9790d96077f4699ec990fa47e2761314e5efdd452d312ee34205  <artifacts-root>/live-tegu12-bltest-wp7370f-port1.txt
+7bd459edc7bb7df5c1ce13888978a7b6852fd1790ab0eb717be0ecdf54ff2045  <artifacts-root>/live-tegu12-bltest-wp7370f-port5-k.txt
+9f362fe37a2cd9a814f05e47342c3eaa31ef976a26c0aeb39371f590227136fc  <artifacts-root>/pstore-tegu12-bltest-wp7370f.txt
+
+## Riferimenti golden precedenti
+91f33201a1282c363009d35f070009c06c33d146d5504053600c8786b1a22dd9  <build-root>/GOLDEN-PHASE1-wp7370f.txt
+52a8cd8a50e23054a04016e6baaba6cd6eaf42f310f5f5c4738106369af80f43  <build-root>/GOLDEN-PHASE2-tegu4.txt
+5544b63b0e0315807d33a54c457b793da71ccc2f7eab7a9c80e1ba54fa529673  <build-root>/GOLDEN-PHASE2B-tegu5-slc.txt
+55f3453295a76e6073ac67e4cd1befc253c1fa43e97ed48074a6160fe909bcf6  <build-root>/GOLDEN-PHASE3A-tegu7-wifi.txt
+30cea3098f2f8aa9efefa23365bc5d116e834cf4db5d8c49f2df4a6c174f1f81  <build-root>/GOLDEN-PHASE3B-tegu8-wifi.txt
+4810e4ca44ab1ffbfc554199ab8de8e63e6286f513f14d51ec1d80e160886cc2  <build-root>/GOLDEN-PHASE3C-tegu10-bt.txt
+728f7a465ebbe8479bb1f027d063ae02bac775d773cb33c6bb3b33417f0c5ff4  <build-root>/GOLDEN-PHASE4A-tegu10-full.txt
+a51d42635b9f63f53c814ab7b8589470a97a98145ef0c0d5a2d44da1c172d6cb  <build-root>/GOLDEN-PHASE4B-tegu10-bt2.txt
+f705a9b0129e87e3dc0322977511d70ec8d910adee1b8d38c31ae5770f46424e  <build-root>/GOLDEN-PHASE4C-tegu10-full-bt2.txt
+
+## Esiti tegu12-bltest
+display_flip=0. Standalone akita_display ops with brightness only; DSIM0 map and dedicated bl_worker in kernel tegu12.
+DSIM0 as found FIFOCTRL=0x9507 CMD_CONFIG=0 panel_on=1 at t=40.069383.
+bl_test four sends 400 -> 1100 -> 2600 -> 1100, each rc=1, FIFO 0x5507 (pre step2 0x1507), cmd read 0; timestamps 65.135377, 69.160207, 73.175054, 77.190567.
+78 bl_live sends, all rc=1, dbv 1..2857, 72 distinct values; supersedes display_flip=1 path and restores SLC PBHA=5.
+SLC PBHA=5 at 40.079166/40.079206; tmu_peak_all=70 C, cap_hits=10, hot_hits=0, ROLLBACK=0; panic=0.
+UI Metal loaded, swap2, G mean 24678 us max 211 ms n591; frames peak 20 fps.
+Limitations: tegu12 did not include wifi=8 or bt=2 in this boot; wifi+bt full stack was proven on tegu10 (GOLDEN-PHASE4C) with display_bl absent.
+The combination wifi=8 bt=2 display_bl=1 fb_physnits=1 has not yet been tested in one boot.
+Still open: wifid error 138/corewifi-xpc, Safari WebContent=0, OLED brightness curve calibration BIGSURF vs PANEL_TG4A.
+Do not use display_flip=1 as a normal boot path; prefer display_bl=1 standalone with fb_physnits=1.

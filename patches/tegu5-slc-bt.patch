@@ -1,0 +1,54 @@
+--- a/xnu-gpu1a/bsd/dev/board/zuma_mali.c
++++ b/xnu-gpu1a/bsd/dev/board/zuma_mali.c
+@@ -1482,7 +1482,7 @@
+ static uint64_t slc_pbha;
+ static int g_slc_tried, g_slc_state, g_slc_ptid, g_slc_rc;
+ static unsigned g_slc_pbha;
+-int zuma_mali_slc_status(int *ptid, unsigned *pbha, int *rc) { if (ptid) *ptid = g_slc_ptid; if (pbha) *pbha = g_slc_pbha; if (rc) *rc = g_slc_rc; return g_slc_state; }
++int zuma_mali_slc_status(int *ptid, unsigned *pbha, int *rc) { if (ptid) *ptid = g_slc_ptid; if (pbha) *pbha = g_slc_pbha; if (rc) *rc = g_slc_rc; return g_slc_tried ? g_slc_state : 0; }
+ 
+ extern int akita_acpm_xfer(unsigned channel, uint32_t cmd[4]);
+ 
+@@ -3300,6 +3300,10 @@
+ static void
+ kmali_run(__unused thread_call_param_t p0, __unused thread_call_param_t p1)
+ {
++	uint32_t slc_on = 0;
++	PE_parse_boot_argn("gpu_slc", &slc_on, sizeof(slc_on));
++	mali_slc_enable();
++	if (slc_on) printf("kmali: slc_enable done state=%d\n", zuma_mali_slc_status(NULL, NULL, NULL));
+ 	mali_start();
+ }
+ 
+--- a/xnu-gpu1a/iokit/Kernel/ZumaMali.cpp
++++ b/xnu-gpu1a/iokit/Kernel/ZumaMali.cpp
+@@ -436,6 +436,13 @@
+ // A leaf for a buffer the CPU shares with the GPU: not cached on either side (the GPU is not coherent), readable, writable unless told, never executable.
+ constexpr uint64_t kLeafCached = kPteAf | kPteNg | kPteUnpriv | kPteShIs | (static_cast<uint64_t>(kIdxCache) << 2) | kPteXn;   // write-back, inner shareable
+ constexpr uint64_t kLeafData = kPteAf | kPteNg | kPteUnpriv | kPteShOs | (static_cast<uint64_t>(kIdxNc) << 2) | kPteXn;
++extern "C" int zuma_mali_slc_status(int *ptid, unsigned int *pbha, int *rc);
++static uint64_t gSlcPbha = 0;
++static void zumaSlcInit(void) {
++  static bool done; if (done) return; done = true;
++  int ptid = -1, rc = -1; unsigned pbha = 0; int state = zuma_mali_slc_status(&ptid, &pbha, &rc);
++  if (state == 1 && pbha > 0 && pbha < 16) { gSlcPbha = ((uint64_t)pbha & 0xfULL) << 59; printf("ZumaMali: SLC PBHA=%u applied (ptid=%d, mask=0x%llx)\n", pbha, ptid, (unsigned long long)gSlcPbha); }
++}
+ 
+ bool vmMap(Vm &vm, uint64_t va, const Mem &mem, uint64_t leaf) {
+   for (uint64_t off = 0; off < mem.size; off += 0x1000)
+@@ -1449,6 +1456,7 @@
+   const bool uncached = leafForce == 1 ? false : leafForce == 2 ? true : (flags & MALI_BIND_UNCACHED) != 0;
+   gBindPages[uncached ? 1 : 0] += size >> 12;
+   uint64_t leaf = uncached ? kLeafData : kLeafCached;
++  if (!uncached && gSlcPbha) leaf |= gSlcPbha;
+   if ((flags & MALI_BIND_READONLY) || bo->readOnly) leaf |= kPteRdOnly;
+   if (!(flags & MALI_BIND_NOEXEC)) leaf &= ~kPteXn;
+   // mali-blocks=0 maps pages only (the default maps a 2 MiB block wherever the virtual window and the physical run are both 2 MiB aligned).
+@@ -3545,6 +3553,7 @@
+   if (!PE_parse_boot_argn("kmali", &on, sizeof on) || !on) return;
+   gLevel = on;
+   printf("mali: Mali-G715 (zumapro) bring-up, Ken-u's driver, level %u\n", on);
++  zumaSlcInit();
+   {
+     volatile uint32_t *pmuPage = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x15461000ULL, 0x1000));
+     if (!pmuPage) { printf("mali: cannot map the PMU\n"); return; }

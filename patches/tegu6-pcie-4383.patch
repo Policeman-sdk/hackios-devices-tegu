@@ -1,0 +1,41 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.akita_pcie.c
++++ b/xnu-gpu1a/bsd/dev/hakios.akita_pcie.c
+@@ -52,7 +52,8 @@
+ /* ---- where things are ---- */
+ 
+ /* the Wi-Fi chip expected behind the link (chipcommon id): the Pixel 8's BCM4398 (0x4383 on the Pixel 8a) */
+-#define WIFI_CHIP               0x4398
++#define WIFI_CHIP_4383          0x4383u
++#define WIFI_CHIP_4398          0x4398u
+ 
+ /* channel 1's blocks (the device tree's reg, by name) */
+ #define PCIE1_ELBI              0x13120000ULL   /* Samsung's wrapper: resets, LTSSM, link state (0x2000) */
+@@ -90,7 +91,7 @@
+ #define GPH3_CLKREQ             1
+ #define GPH3_WL_REG_ON          4
+ #define GPH3_WL_DEV_WAKE        5
+-#define GPA5_WL_HOST_WAKE       1
++#define GPA5_WL_HOST_WAKE       3
+ 
+ /* the wrapper's registers (ELBI) */
+ #define ELBI_IRQ0               0x000
+@@ -664,8 +665,8 @@
+ 	id = rd(bar0, 0);
+ 	printf("pcie: %u: chipcommon: chip 0x%x, revision %u, package %u, %u cores, interconnect type %u (id 0x%08x)%s\n",
+ 	    step, id & 0xffff, (id >> 16) & 0xf, (id >> 20) & 0xf, (id >> 24) & 0xf, id >> 28, id,
+-	    (id & 0xffff) == WIFI_CHIP ? "" : " -- NOT the BCM4398");
+-	return (id & 0xffff) == WIFI_CHIP;
++	    (id & 0xffff) == WIFI_CHIP_4383 ? " -- BCM4383" : (id & 0xffff) == WIFI_CHIP_4398 ? " -- BCM4398" : " -- NOT a supported Broadcom Wi-Fi chip");
++	return (id & 0xffff) == WIFI_CHIP_4383 || (id & 0xffff) == WIFI_CHIP_4398;
+ }
+ 
+ /* ---- for the chip's driver (hakios.akita_bcm.c) ---- */
+@@ -783,7 +784,7 @@
+ 	}
+ 	cfg = (volatile uint8_t *)ml_io_map(PCIE1_CFG, PCIE1_CFG_SIZE);
+ 	if (chip()) {
+-		printf("pcie: 5: the BCM%x answers\n", WIFI_CHIP);
++		printf("pcie: 5: the Wi-Fi chip answers\n");
+ 		akita_bcm_run();        /* wifi=N: the chip's own steps */
+ 	}
+ }

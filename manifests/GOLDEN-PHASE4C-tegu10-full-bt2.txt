@@ -1,0 +1,34 @@
+GOLDEN PHASE 4C — tegu10 full-stack wifi=8 bt=2 — HakiOS tegu (Pixel 9a)
+frozen 2026-12-25; kernel tegu10 0187087c; no rebuild; Git untouched
+
+## Artefatti, patch e log verificati
+0187087c32abac641fff4d17cf3c465fb09bac0b1a48ae18e194ae91f8ad3788  <build-root>/hakios-kernel-tegu10
+2054cb72dd5e325d38d588eb1c67536feba999bdd5fab56daa80b40dcd641e35  <build-root>/tegu5-slc-bt.patch
+65f7149525ce694b4839eff1ab45428b63309429fb3f354cf636b14130f58e0c  <build-root>/tegu6-pcie-4383.patch
+c9516a8c090688881b295a9d60f6c4fd07e1917ec366422f6c2d9f70bfb9a176  <build-root>/tegu6b-skip-phy2.patch
+75652c5d2483f0cdac216e91b6b46284ac206ea912aa04120b1d247076698723  <build-root>/tegu7-bcm4383-gate.patch
+6974b511658e90beb2eb440f793d7d440991747fb8be77496d8ec1cbde480b34  <build-root>/tegu8-thermal-btprobe.patch
+360458dc581691feb8e9f814998bc98fbb62c6a1f6dde23aace8c3f26cfcfd94  <build-root>/tegu9-bt-gpa5.patch
+24a8a20337a6bccd22e844e508c16982567fc8074eb137860d1eb042e94dd50d  <build-root>/tegu10-bt-gpp24.patch
+131cbdc0c347a106ea15e86d2e733b227488811bd4939d7c4f95fba032f68aad  <artifact-basename>/hakios-tegu-gpu1b-metal5-c8-edr-pgfix-tegu10-full-bt2-wp7370f
+c11c56298c2ac894677d3e0e264293e1ef4132d69155d9ffb41dc7b3de3a69df  <artifacts-root>/live-tegu10-full-bt2-wp7370f-port1.txt
+e30b5d234fd705b34d59a050768f9fc7828ff899e3c6833eb55c984c6e88a9a4  <artifacts-root>/live-tegu10-full-bt2-wp7370f-port5-k.txt
+cb8dc47d67a1cfb525eb9f7342f746632384502f9d96635c6efe51674ac4c8a9  <artifacts-root>/pstore-tegu10-full-bt2-wp7370f.txt
+
+## Riferimenti golden precedenti
+91f33201a1282c363009d35f070009c06c33d146d5504053600c8786b1a22dd9  <build-root>/GOLDEN-PHASE1-wp7370f.txt
+52a8cd8a50e23054a04016e6baaba6cd6eaf42f310f5f5c4738106369af80f43  <build-root>/GOLDEN-PHASE2-tegu4.txt
+5544b63b0e0315807d33a54c457b793da71ccc2f7eab7a9c80e1ba54fa529673  <build-root>/GOLDEN-PHASE2B-tegu5-slc.txt
+55f3453295a76e6073ac67e4cd1befc253c1fa43e97ed48074a6160fe909bcf6  <build-root>/GOLDEN-PHASE3A-tegu7-wifi.txt
+30cea3098f2f8aa9efefa23365bc5d116e834cf4db5d8c49f2df4a6c174f1f81  <build-root>/GOLDEN-PHASE3B-tegu8-wifi.txt
+4810e4ca44ab1ffbfc554199ab8de8e63e6286f513f14d51ec1d80e160886cc2  <build-root>/GOLDEN-PHASE3C-tegu10-bt.txt
+728f7a465ebbe8479bb1f027d063ae02bac775d773cb33c6bb3b33417f0c5ff4  <build-root>/GOLDEN-PHASE4A-tegu10-full.txt
+a51d42635b9f63f53c814ab7b8589470a97a98145ef0c0d5a2d44da1c172d6cb  <build-root>/GOLDEN-PHASE4B-tegu10-bt2.txt
+
+## Esiti tegu10-full-bt2
+Single RAM boot: UI/Metal (inject.conf 483 B), SLC PBHA=5, DVFS tmu_peak_all=72 C cap_hits=14 hot_hits=0 ROLLBACK=0.
+PCIe 5 BCM4383; wifi=8 join 7273 ms, 2462 MHz, -60 dBm; en0 UP; RX 145506954 bytes; dropped 258 out / 0 in without wifi_txmax.
+bt=2 BCM4383A3 firmware runs, bridge runs, bluetoothd pid80 control connected, node0 opened 8 times, 432 IRQ / 3358 bytes / 0 lost.
+G mean 23306 us max 287 ms n920; vkpipe n282 failed0; peak 23 fps; panic=0.
+Known open limits: wifid error 138 / corewifi-xpc absent; Safari WebContent=0; brightness callback never invoked (0 akita_display brightness lines).
+Repo and baseline root unchanged; all previous manifests BAD0.

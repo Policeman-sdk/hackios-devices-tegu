@@ -1,0 +1,38 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.akita_pcie.c
++++ b/xnu-gpu1a/bsd/dev/hakios.akita_pcie.c
+@@ -162,6 +162,7 @@
+ #define EP_BAR0                 0x60200000ULL   /* where Android puts the BARs */
+ #define EP_BAR2                 0x60400000ULL
+ #define EP_BAR4                 0x60800000ULL
++static uint32_t g_skip_phy2 = 0;
+ 
+ static unsigned int steps, step;
+ static volatile uint8_t *elbi, *socr, *udbg, *phy, *pcs, *dbi, *atu, *cfg, *pin_hsi2, *pin_far, *phy2, *udbg2;
+@@ -756,14 +757,16 @@
+ 	pcs = (volatile uint8_t *)ml_io_map(PCIE1_PCS, 0x1000);
+ 	dbi = (volatile uint8_t *)ml_io_map(PCIE1_DBI, 0x1000);
+ 	atu = (volatile uint8_t *)ml_io_map(PCIE1_ATU, 0x1000);
+-	phy2 = (volatile uint8_t *)ml_io_map(PCIE2_PHY, 0x2000);
+-	udbg2 = (volatile uint8_t *)ml_io_map(PCIE2_UDBG, 0x1000);
++	if (!g_skip_phy2) {
++		phy2 = (volatile uint8_t *)ml_io_map(PCIE2_PHY, 0x2000);
++		udbg2 = (volatile uint8_t *)ml_io_map(PCIE2_UDBG, 0x1000);
++	}
+ 	pmu_update(PMU_PCIE1_PHY, 1, 1);
+ 	printf("pcie: 3: isolation off (PMU 0x%08x); ELBI: LTSSM 0x%02x, soft reset 0x%x, D state %u; root port %08x\n",
+ 	    pmu_read(PMU_PCIE1_PHY), rd(elbi, ELBI_LINKUP) & 0x3f, rd(elbi, ELBI_SOFT_RESET), rd(elbi, ELBI_PM_DSTATE) & 3,
+ 	    rd(dbi, CFG_ID));
+ 	phy_power_down();
+-	phy2_disable();
++	if (g_skip_phy2) printf("pcie: 3: skipping phy2_disable (pcie_skip_phy2=1)\n"); else phy2_disable();
+ 	wr(socr, 0x0, 0x15);
+ 	phy_power_up();
+ 	if (!phy_config()) {
+@@ -828,6 +831,7 @@
+ 		return;
+ 	}
+ 	PE_parse_boot_argn("pcie_delay", &delay_s, sizeof(delay_s));
++	PE_parse_boot_argn("pcie_skip_phy2", &g_skip_phy2, sizeof(g_skip_phy2));
+ 	printf("pcie: steps 1 to %u in %u s\n", steps, delay_s);
+ 	call = thread_call_allocate(pcie_start, NULL);
+ 	clock_interval_to_deadline(delay_s, NSEC_PER_SEC, &deadline);

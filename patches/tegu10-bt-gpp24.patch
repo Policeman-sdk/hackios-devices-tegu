@@ -1,0 +1,25 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.akita_bt.c
++++ b/xnu-gpu1a/bsd/dev/hakios.akita_bt.c
+@@ -225,11 +225,11 @@
+ {
+ 	pin_set(gpio_custom + GPN8, 0, 1, 0, on);
+ 	delay(20);
+-	pin_set(gpio_peric1 + GPP24, 3, 0, 0, 0);
++	pin_set(gpio_peric1 + GPP24, 3, 1, 0, 0);
+ 	delay(10);
+-	pin_set(gpio_peric1 + GPP24, 3, 0, 0, 1);
++	pin_set(gpio_peric1 + GPP24, 3, 1, 0, 1);
+ 	delay(10);
+-	pin_set(gpio_peric1 + GPP24, 3, 0, 0, 0);
++	pin_set(gpio_peric1 + GPP24, 3, 1, 0, 0);
+ }
+ 
+ static void
+@@ -416,6 +416,7 @@
+ 	pin_set(gpio_custom + GPN9, 0, 1, 0, 1);
+ 	delay_for_interval(26, NSEC_PER_MSEC);
+ 	uart_open(115200);
++	printf("akita bt: after uart_open: CMU_APM 0x20f4=%#x 0x20f8=%#x 0x2148=%#x; SYSREG_APM 0x4e4=%#x\n", rd(cmu + CMU_GATE_IPCLK), rd(cmu + CMU_GATE_PCLK), rd(cmu + CMU_GATE_RSTNSYNC), rd(sysreg + SYSREG_USI_MODE));
+ 	delay_for_interval(150, NSEC_PER_MSEC);
+ 	say_uart("before HCI_Reset");
+ 	printf("akita bt: gpp24 con %#x dat %#x; CTS %s; host-wake %u\n", rd(gpio_peric1 + GPP24 + PIN_CON),

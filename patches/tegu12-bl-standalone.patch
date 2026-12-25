@@ -1,0 +1,165 @@
+--- a/xnu-gpu1a/bsd/dev/hakios.akita_display.c
++++ b/xnu-gpu1a/bsd/dev/hakios.akita_display.c
+@@ -161,9 +161,8 @@
+ #define DSIM0           0x19440000ULL
+ static volatile uint32_t *dsim;                 /* DSIM0, for the panel's commands (dsim_dcs) */
+ static uint32_t panel_on = 1, max_nits = 800;  /* display_panel=, display_max_nits= (panel_commands) */
+-static uint32_t bl_test;                         /* display_bl_test=1: opt-in DCS 0x51 ramp test */
+-static uint64_t bl_test_on_at, bl_test_sent_at;  /* first display_power(ON), last test packet */
+-static unsigned bl_test_step;
++static uint32_t bl_test;                         /* display_bl_test=1: standalone DCS 0x51 ramp */
++static uint32_t bl_live;                         /* display_bl=1: forward want_level after the ramp */
+ /*
+  * Which panel the Pixel 8 has: both are fitted (Android's tree: google-bigsurf, a BOE panel with a Novatek-style
+  * controller, and google-shoreline, Samsung's), and Google's bootloader picks by the panel's id and says which on the
+@@ -294,7 +293,6 @@
+ 	PE_parse_boot_argn("display_health", &health_on, sizeof(health_on));
+ 	PE_parse_boot_argn("display_panel", &panel_on, sizeof(panel_on));
+ 	PE_parse_boot_argn("display_max_nits", &max_nits, sizeof(max_nits));
+-	PE_parse_boot_argn("display_bl_test", &bl_test, sizeof(bl_test));
+ 	{
+ 		char name[16] = "";
+ 
+@@ -1230,7 +1228,6 @@
+ display_power(bool on)
+ {
+ 	want_on = on ? 1 : 0;
+-	if (on && bl_test && bl_test_on_at == 0) bl_test_on_at = mach_absolute_time();
+ 	printf("akita_display: the panel to be %s\n", on ? "lit" : "dark");
+ 	thread_wakeup((event_t)&vblank_at);             /* (the beat sleeps long while dark) */
+ }
+@@ -1255,25 +1252,6 @@
+ {
+ 	uint32_t level = want_level, on = want_on;
+ 	bool ok;
+-
+-	/* (display_bl_test=1: opt-in hardware probe, default off. Run only in the vblank thread, through want_level.) */
+-	if (bl_test && panel_on && on && dsim != NULL && bl_test_on_at != 0 && bl_test_step < 4) {
+-		static const uint32_t dbvs[4] = { 400, 1100, 2600, 1100 };
+-		uint64_t from = bl_test_step == 0 ? bl_test_on_at : bl_test_sent_at;
+-		uint64_t wait_us = bl_test_step == 0 ? 25000000ULL : 4000000ULL;
+-
+-		if (abs_us(mach_absolute_time() - from) >= wait_us) {
+-			uint32_t d = dbvs[bl_test_step];
+-			uint8_t b[3] = { 0x51, (uint8_t)(d >> 8), (uint8_t)d };
+-
+-			printf("akita_display: bl_test step=%u dbv=%u (0x51 %02x %02x) before FIFOCTRL=%#x\n", bl_test_step + 1, d, b[1], b[2], dsim[DSIM_FIFOCTRL / 4]);
+-			ok = dsim_dcs(b, sizeof(b));
+-			printf("akita_display: bl_test step=%u dbv=%u (0x51 %02x %02x) rc=%d FIFOCTRL=%#x\n", bl_test_step + 1, d, b[1], b[2], ok ? 1 : 0, dsim[DSIM_FIFOCTRL / 4]);
+-			want_level = d; sent_level = d; levels_sent++;
+-			bl_test_sent_at = mach_absolute_time(); bl_test_step++;
+-			level = d;
+-		}
+-	}
+ 
+ 	if (!panel_on || dsim == NULL || (level == sent_level && on == sent_on)) {
+ 		return;
+@@ -1355,6 +1333,71 @@
+ static const struct hakios_display_ops akita_display_ops = { display_buffers, display_flip, display_shown, display_refresh_hz,
+ 	                                                     display_vblank_time, display_slot, display_scanout, display_scanned,
+ 	                                                     display_wait_scanned, display_brightness, display_power };
++/* display_flip=0: only brightness is offered; MiniIO's fallback keeps buffers and presentation. */
++static const struct hakios_display_ops akita_display_light_ops = { .brightness = display_brightness };
++
++static void
++bl_worker(__unused void *arg, __unused wait_result_t wr)
++{
++	if (bl_test) {
++		static const uint32_t dbvs[4] = { 400, 1100, 2600, 1100 };
++		uint64_t t0 = mach_absolute_time(), sent_at;
++
++		while (abs_us(mach_absolute_time() - t0) < 25000000ULL) delay(50000);
++		for (unsigned i = 0; i < 4; i++) {
++			while (!panel_on) delay(50000);
++			uint32_t d = dbvs[i];
++			uint8_t b[3] = { 0x51, (uint8_t)(d >> 8), (uint8_t)d };
++
++			printf("akita_display: bl_test step=%u dbv=%u (0x51 %02x %02x) before rc=pending fifo=%#x cmd=%#x\n", i + 1, d, b[1], b[2], dsim[DSIM_FIFOCTRL / 4], dsim[DSIM_CMD_CONFIG / 4]);
++			bool ok = dsim_dcs(b, sizeof(b));
++			sent_level = d; levels_sent++;
++			printf("akita_display: bl_test step=%u dbv=%u (0x51 %02x %02x) rc=%d fifo=%#x cmd=%#x\n", i + 1, d, b[1], b[2], ok ? 1 : 0, dsim[DSIM_FIFOCTRL / 4], dsim[DSIM_CMD_CONFIG / 4]);
++			if (i < 3) {
++				sent_at = mach_absolute_time();
++				while (abs_us(mach_absolute_time() - sent_at) < 4000000ULL) delay(50000);
++			}
++		}
++	}
++	for (;;) {
++		if (!bl_live || !panel_on) { delay(50000); continue; }
++		uint32_t d = want_level;
++		if (d == 0 || d == sent_level) { delay(50000); continue; }
++		if (d > 4095) d = 4095;
++		uint8_t b[3] = { 0x51, (uint8_t)(d >> 8), (uint8_t)d };
++		bool ok = dsim_dcs(b, sizeof(b));
++		sent_level = d; levels_sent++;
++		static uint32_t said; static uint64_t said_at;
++		uint64_t now = mach_absolute_time();
++		bool changed = said == 0 || (d > said ? d - said > 64 : said - d > 64);
++		if (changed || abs_us(now - said_at) >= 1000000ULL) {
++			printf("akita_display: bl_live dbv=%u rc=%d fifo=%#x cmd=%#x\n", d, ok ? 1 : 0, dsim[DSIM_FIFOCTRL / 4], dsim[DSIM_CMD_CONFIG / 4]);
++			said = d; said_at = now;
++		}
++	}
++}
++
++static int
++bl_standalone_start(void)
++{
++	thread_t thread;
++
++	dsim = (volatile uint32_t *)ml_io_map(DSIM0, 0x1000);
++	if (dsim == NULL) {
++		printf("akita_display: bl standalone: DSIM0 map failed\n");
++		return -1;
++	}
++	printf("akita_display: bl standalone DSIM0 as found FIFOCTRL=%#x CMD_CONFIG=%#x panel_on=%u\n", dsim[DSIM_FIFOCTRL / 4], dsim[DSIM_CMD_CONFIG / 4], panel_on);
++	hakios_display_ops = &akita_display_light_ops;
++	if (kernel_thread_start_priority(bl_worker, NULL, 70, &thread) != KERN_SUCCESS) {
++		printf("akita_display: bl standalone: worker thread could not start\n");
++		hakios_display_ops = NULL;
++		return -1;
++	}
++	thread_set_thread_name(thread, "akita_display: bl");
++	thread_deallocate(thread);
++	return 0;
++}
+ 
+ /*
+  * The DPP's scaler, tried on its own (display_scale=1, without display_flip; display_scale_delay= seconds, 60): DPP0 made
+@@ -1527,6 +1570,8 @@
+ 	uint64_t deadline;
+ 	static thread_call_t probe;
+ 
++	PE_parse_boot_argn("display_bl_test", &bl_test, sizeof(bl_test));
++	PE_parse_boot_argn("display_bl", &bl_live, sizeof(bl_live));
+ 	if (PE_parse_boot_argn("display_flip", &enabled, sizeof(enabled)) && enabled) {
+ 		if (PE_parse_boot_argn("display_buffers", &seconds, sizeof(seconds)) && seconds == 2) {
+ 			nbuffers = 2;
+@@ -1544,6 +1589,7 @@
+ 		clock_interval_to_deadline(at, NSEC_PER_SEC, &deadline);
+ 		thread_call_enter_delayed(scaler, deadline);
+ 	}
++	if ((bl_test || bl_live) && hakios_display_ops == NULL) bl_standalone_start();
+ 	enabled = 0;
+ 	if (!PE_parse_boot_argn("display_probe", &enabled, sizeof(enabled)) || !enabled) {
+ 		return;
+--- a/xnu-gpu1a/iokit/Kernel/MiniIOMobileFramebuffer.cpp
++++ b/xnu-gpu1a/iokit/Kernel/MiniIOMobileFramebuffer.cpp
+@@ -470,7 +470,7 @@
+ 	uint64_t t0 = mach_absolute_time();
+ 	unsigned i;
+ 
+-	if (hakios_display_ops->scanned == NULL) {
++	if (hakios_display_ops == NULL || hakios_display_ops->scanned == NULL) {
+ 		return;
+ 	}
+ 	if (hakios_display_ops->wait_scanned != NULL) {
+@@ -1140,7 +1140,7 @@
+ 			}
+ 		}
+ 	}
+-	if (hakios_display_ops != NULL && !fDiff && gDiff == 0) {
++	if (hakios_display_ops != NULL && hakios_display_ops->buffers != NULL && !fDiff && gDiff == 0) {
+ 		vm_offset_t va[3];
+ 		uint32_t n, w, h, rb;
+ 
